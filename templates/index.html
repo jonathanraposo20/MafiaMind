@@ -1,35 +1,58 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>MafiaMind — The Last Heist</title>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#090d12">
+  <title>MafiaMind — The Last Heist</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800;900&family=IBM+Plex+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
-<body><div class="grain"></div><main class="shell">
-<section id="welcome" class="screen welcome">
-<div class="eyebrow"><span class="dot"></span> MAFIAMIND / OPERATION 01</div>
-<h1>THE LAST<br><em>HEIST.</em></h1>
-<p class="lede">Three valuables. One exit. One guard who learns your moves. Get in, grab the loot, and disappear.</p>
-<div class="brief-grid"><div><b>01 / INFILTRATE</b><span>Move quietly through the facility.</span></div><div><b>02 / COLLECT</b><span>Secure all three loot drops.</span></div><div><b>03 / ESCAPE</b><span>Reach the exit before security catches you.</span></div></div>
-<button id="startBtn" class="primary">START THE HEIST <span>↗</span></button>
-<p class="micro">TURN-BASED STEALTH · MINIMAX + ALPHA-BETA · HYBRID SECURITY AI</p>
-</section>
-<section id="game" class="screen hidden">
-<header class="topbar"><div class="brand"><span class="mark">M</span><span>MAFIAMIND <small>THE LAST HEIST</small></span></div><div class="status"><span class="live"></span><span id="modeLabel">SECURITY: PATROL</span><b id="turnLabel">TURN 0</b></div></header>
-<div class="layout">
-<section class="board-panel"><div class="board-head"><div><div class="eyebrow">FACILITY / LEVEL 01</div><h2>THE VAULT</h2></div><div class="legend"><span>◆ LOOT</span><span>▲ YOU</span><span>● GUARD</span><span>⇧ EXIT</span></div></div>
-<div id="board" class="board" role="grid" aria-label="Heist grid"></div>
-<div id="eventLog" class="event">Your move. Stay out of the guard's line of sight.</div>
-<div class="controls"><button id="upBtn" aria-label="Move up">↑</button><div><button id="leftBtn" aria-label="Move left">←</button><button id="downBtn" aria-label="Move down">↓</button><button id="rightBtn" aria-label="Move right">→</button></div></div>
-</section>
-<aside class="hud">
-<div class="hud-card objective"><div class="eyebrow">MISSION OBJECTIVE</div><h3 id="lootLabel">0 / 3 SECURED</h3><div class="progress"><i id="lootProgress"></i></div><p id="objectiveText">Collect all valuables, then reach the exit.</p></div>
-<div class="hud-card"><div class="eyebrow">SECURITY STATUS</div><div class="guard-state"><span id="guardIcon">◉</span><strong id="guardMode">PATROLLING</strong></div><p id="guardText">Guard is following a fixed patrol route.</p></div>
-<div class="hud-card"><div class="eyebrow">AI DECISION TRACE</div><div class="metric"><span>Search mode</span><b id="aiMode">PATROL</b></div><div class="metric"><span>Evaluated nodes</span><b id="nodes">0</b></div><div class="metric"><span>Pruned branches</span><b id="pruned">0</b></div><div class="metric"><span>Skipped nodes</span><b id="skipped">0</b></div><p class="hint">Minimax predicts the thief's next move; Alpha-Beta Pruning skips branches that cannot change the guard's decision.</p></div>
-<div class="hud-card"><div class="eyebrow">CONTROLS</div><p>Use <b>W A S D</b>, arrow keys, or the direction pad. One move per turn.</p><button id="restartBtn" class="secondary">RESTART HEIST ↻</button></div>
-</aside></div>
-</section>
-<section id="results" class="screen results hidden"><div class="eyebrow">OPERATION REPORT / FINAL STATUS</div><h1 id="resultTitle">HEIST COMPLETE</h1><p id="resultText" class="lede"></p><div class="result-stats"><div><span>TURNS SURVIVED</span><b id="finalTurns">0</b></div><div><span>LOOT SECURED</span><b id="finalLoot">0 / 3</b></div><div><span>SECURITY MODE</span><b id="finalMode">—</b></div></div><button id="againBtn" class="primary">PLAY AGAIN ↻</button></section>
-</main><div id="toast" class="toast"></div><script src="{{ url_for('static', filename='js/app.js') }}"></script></body></html>
+<body>
+  <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
+  <main class="app-shell">
+    <header class="masthead">
+      <a class="brand" href="#" aria-label="MafiaMind home"><span class="brand-mark">M</span><span>MAFIA<span class="brand-accent">MIND</span><small>THE LAST HEIST</small></span></a>
+      <div class="chapter"><span class="live-dot"></span> OPERATION 01 <i></i> THE VAULT</div>
+      <div class="top-actions"><span class="top-tag">SINGLE PLAYER</span><button id="soundBtn" class="icon-btn" aria-label="Toggle sound">♫</button></div>
+    </header>
+
+    <section id="welcome" class="welcome-screen">
+      <div class="welcome-copy">
+        <div class="kicker"><span></span> A STEALTH STRATEGY GAME</div>
+        <h1>ONE LAST<br><em>JOB.</em></h1>
+        <p>Slip into the vault. Take what isn't yours. Outsmart the security system before it learns your route.</p>
+        <div class="welcome-meta"><div><b>01</b><span>INFILTRATE</span></div><div><b>02</b><span>SECURE THE LOOT</span></div><div><b>03</b><span>GET OUT ALIVE</span></div></div>
+        <button id="startBtn" class="start-btn">BEGIN THE HEIST <span>↗</span></button>
+        <div class="engine-note"><span class="engine-pip"></span> PHASER 3D RENDERER <i>·</i> MINIMAX SECURITY AI</div>
+      </div>
+      <div class="welcome-art" aria-hidden="true"><div class="art-grid"></div><div class="art-light"></div><div class="art-vault"><div class="vault-wheel"></div><div class="vault-label">VAULT<br>07</div></div><div class="art-figure"><span></span></div><div class="art-stamp">NO<br>WITNESSES</div><div class="art-coordinate">N 40° 42' 51.2"<br>W 74° 00' 21.4"</div></div>
+    </section>
+
+    <section id="game" class="game-screen hidden">
+      <div class="mission-bar"><div><span class="bar-label">CURRENT OBJECTIVE</span><strong id="objectiveText">Locate and secure all valuables</strong></div><div class="mission-progress"><div class="progress-copy"><span>VALUABLES</span><b id="lootLabel">0 / 3</b></div><div class="progress-track"><i id="lootProgress"></i></div></div><div class="turn-counter"><span>TURN</span><b id="turnLabel">00</b></div></div>
+      <div class="game-layout">
+        <section class="play-area">
+          <div class="scene-heading"><div><span class="bar-label">LOCATION / LOWER LEVEL</span><h2>THE VAULT</h2></div><div class="scene-coords">CAM 01 <span>● LIVE FEED</span></div></div>
+          <div class="canvas-frame"><div id="gameCanvas"></div><div class="canvas-vignette"></div><div class="canvas-label">SECURITY FEED <span>REC ●</span></div></div>
+          <div class="game-footer"><div class="legend"><span><i class="legend-player"></i> YOU</span><span><i class="legend-guard"></i> SECURITY</span><span><i class="legend-loot"></i> VALUABLES</span><span><i class="legend-exit"></i> EXIT</span></div><div class="move-help">MOVE <b>W A S D</b> / <b>↑ ↓ ← →</b></div></div>
+          <div class="event-feed"><span class="feed-icon">›</span><span id="eventLog">You're in. Keep your head down.</span></div>
+        </section>
+        <aside class="intel-panel">
+          <div class="panel-card security-card"><div class="panel-title">SECURITY NETWORK <span class="signal">● LIVE</span></div><div class="security-state"><div class="guard-avatar" id="guardAvatar">!</div><div><b id="guardMode">PATROL ROUTINE</b><small id="guardText">Guard is following a fixed route.</small></div></div><div class="alert-meter"><span id="alertFill"></span></div><div class="alert-caption"><span>THREAT LEVEL</span><b id="alertLabel">LOW</b></div></div>
+          <div class="panel-card ai-card"><div class="panel-title">TACTICAL AI <span class="ai-chip" id="aiMode">PATROL</span></div><div class="ai-name">MINIMAX <span>+</span> ALPHA-BETA</div><p class="ai-description">Adversarial search evaluates your possible routes and chooses an interception move.</p><div class="ai-metrics"><div><span>NODES EVALUATED</span><b id="nodes">0</b></div><div><span>BRANCHES PRUNED</span><b id="pruned">0</b></div><div><span>NODES SKIPPED</span><b id="skipped">0</b></div></div></div>
+          <div class="panel-card controls-card"><div class="panel-title">FIELD CONTROLS</div><div class="key-row"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>MOVE ONE TILE</span></div><div class="key-row"><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd><span>OR USE ARROWS</span></div><button id="restartBtn" class="restart-btn">ABORT & RESTART <span>↻</span></button></div>
+          <div class="disclaimer">EVERY MOVE GIVES SECURITY A CHANCE TO RESPOND.</div>
+        </aside>
+      </div>
+    </section>
+
+    <section id="results" class="results-screen hidden"><div class="result-mark" id="resultMark">✓</div><div class="kicker">OPERATION REPORT / FINAL STATUS</div><h1 id="resultTitle">CLEAN GETAWAY</h1><p id="resultText"></p><div class="result-stats"><div><span>TURNS SURVIVED</span><b id="finalTurns">0</b></div><div><span>VALUABLES SECURED</span><b id="finalLoot">0 / 3</b></div><div><span>FINAL SECURITY STATE</span><b id="finalMode">—</b></div></div><button id="againBtn" class="start-btn">RUN IT BACK <span>↻</span></button></section>
+    <footer class="site-footer"><span>MM / 01.26</span><span>THE HOUSE ALWAYS WINS. UNLESS YOU DON'T GET CAUGHT.</span><span>BUILT FOR THE BOLD</span></footer>
+  </main>
+  <script src="https://cdn.jsdelivr.net/npm/phaser@3.90.0/dist/phaser.min.js"></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>
