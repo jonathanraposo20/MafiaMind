@@ -107,3 +107,20 @@ def test_dynamic_patrol_explores_beyond_the_old_fixed_route():
     assert visited - old_route
     assert not (visited & WALLS)
     assert all(0 <= r < SIZE and 0 <= c < SIZE for r, c in visited)
+
+
+
+def test_patrol_selects_distant_targets_and_roams_beyond_starting_corridor():
+    from app import patrol_guard
+
+    game = new_game()
+    visited = {game["guard"]}
+    for _ in range(70):
+        game["guard"] = patrol_guard(game)
+        visited.add(game["guard"])
+
+    # The guard should cover multiple map regions, not just its starting corner.
+    assert any(r <= 2 for r, _ in visited)
+    assert any(c <= 2 for _, c in visited)
+    assert len(visited) >= 12
+    assert not (visited & WALLS)
