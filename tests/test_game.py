@@ -5,7 +5,7 @@ sys.path.insert(0, str(Path(__file__).parents[1]))
 
 from app import (
     EXIT, GUARD_START, SIZE, WALLS, app, line_of_sight, minimax_guard,
-    neighbors, new_game, public_state,
+    neighbors, new_game, patrol_guard, public_state,
 )
 
 
@@ -94,3 +94,16 @@ def test_minimax_guard_can_capture_an_adjacent_thief():
     assert move == thief
     assert value == -1000
     assert metrics["evaluated_nodes"] > 1
+
+
+
+def test_dynamic_patrol_explores_beyond_the_old_fixed_route():
+    game = new_game()
+    visited = {game["guard"]}
+    for _ in range(30):
+        game["guard"] = patrol_guard(game)
+        visited.add(game["guard"])
+    old_route = {(6, 6), (6, 5), (6, 4), (5, 4), (4, 4), (4, 5), (4, 6), (5, 6)}
+    assert visited - old_route
+    assert not (visited & WALLS)
+    assert all(0 <= r < SIZE and 0 <= c < SIZE for r, c in visited)
