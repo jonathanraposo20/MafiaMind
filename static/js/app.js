@@ -1,14 +1,189 @@
-const $=s=>document.querySelector(s);let state=null,busy=false;
-const key=(r,c)=>r+','+c;
-function toast(t){const el=$('#toast');el.textContent=t;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2200)}
-async function post(url,body={}){const res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const data=await res.json();if(!res.ok)throw Error(data.error||'Request failed');return data}
-function render(){if(!state)return;const walls=new Set(state.walls.map(p=>key(...p))),loot=new Set(state.loot.map(p=>key(...p))),thief=key(...state.thief),guard=key(...state.guard),exit=key(...state.exit);let out='';
-for(let r=0;r<state.size;r++)for(let c=0;c<state.size;c++){const k=key(r,c);let cls='tile',content='';if(walls.has(k)){cls+=' wall';content='▧'}else if(k===thief){cls+=' thief';content='♟'}else if(k===guard){cls+=' guard';content='●'}else if(loot.has(k)){cls+=' loot';content='◆'}else if(k===exit){cls+=' exit';content='⇧'}else{content=''}out+=`<div class="${cls}" data-r="${r}" data-c="${c}">${content}</div>`}
-$('#board').innerHTML=out;$('#turnLabel').textContent='TURN '+state.turn;$('#modeLabel').textContent='SECURITY: '+state.guard_mode;$('#lootLabel').textContent=state.collected+' / 3 SECURED';$('#lootProgress').style.width=(state.collected/3*100)+'%';$('#objectiveText').textContent=state.collected===3?'All loot secured. Reach the exit!':'Collect '+(3-state.collected)+' more valuables, then escape.';$('#guardMode').textContent=state.guard_mode==='CHASE'?'HUNTING':'PATROLLING';$('#guardIcon').textContent=state.guard_mode==='CHASE'?'⚠':'◉';$('#guardText').textContent=state.guard_mode==='CHASE'?'You have been spotted. The guard is using tactical interception.':'Guard is following a patrol route. Avoid its line of sight.';const m=state.metrics||{};$('#aiMode').textContent=state.last_ai?.mode||'PATROL';$('#nodes').textContent=m.evaluated_nodes||0;$('#pruned').textContent=m.pruned_branches||0;$('#skipped').textContent=m.pruned_nodes||0;$('#eventLog').textContent=state.event||'Your move.';document.querySelectorAll('.tile').forEach(t=>t.onclick=()=>move(+t.dataset.r,+t.dataset.c));}
-async function move(r,c){if(busy||!state||state.ended)return;busy=true;try{const d=await post('/api/move',{game_id:state.game_id,row:r,col:c});state=d.state;state.event=d.event;render();if(state.ended)finish();}catch(e){toast(e.message)}finally{busy=false}}
-async function start(){try{const d=await post('/api/new-game');state=d;$('#welcome').classList.add('hidden');$('#results').classList.add('hidden');$('#game').classList.remove('hidden');render()}catch(e){toast(e.message)}}
-function finish(){ $('#game').classList.add('hidden');$('#results').classList.remove('hidden');$('#resultTitle').textContent=state.won?'CLEAN GETAWAY':'BUSTED';$('#resultText').textContent=state.won?'You secured all three valuables and escaped the facility. The perfect heist.':'Security intercepted you. Study the patrol, use cover, and try a different route.';$('#finalTurns').textContent=state.turn;$('#finalLoot').textContent=state.collected+' / 3';$('#finalMode').textContent=state.guard_mode;}
-function delta(dr,dc){if(!state)return;move(state.thief[0]+dr,state.thief[1]+dc)}
-const bind=(id,dr,dc)=>$('#'+id).onclick=()=>delta(dr,dc);bind('upBtn',-1,0);bind('downBtn',1,0);bind('leftBtn',0,-1);bind('rightBtn',0,1);
-document.addEventListener('keydown',e=>{const k=e.key.toLowerCase();const map={arrowup:[-1,0],w:[-1,0],arrowdown:[1,0],s:[1,0],arrowleft:[0,-1],a:[0,-1],arrowright:[0,1],d:[0,1]};if(map[k]&&!$('#game').classList.contains('hidden')){e.preventDefault();delta(...map[k])}});
-$('#startBtn').onclick=start;$('#againBtn').onclick=start;$('#restartBtn').onclick=start;
+const $ = (s) => document.querySelector(s);
+let state = null, busy = false, scene = null, game = null, soundOn = false;
+const CELL = 76, PAD = 18, SIZE = 7, BOARD = CELL * SIZE + PAD * 2;
+const key = (r,c) => r + ',' + c;
+const point = ([r,c]) => ({ x: PAD + c * CELL + CELL/2, y: PAD + r * CELL + CELL/2 });
+
+async function post(url, body = {}) {
+  const response = await fetch(url, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || 'Request failed');
+  return data;
+}
+function showToast(message) {
+  $('#eventLog').textContent = message;
+  $('#eventLog').classList.add('flash');
+  setTimeout(() => $('#eventLog').classList.remove('flash'), 500);
+}
+function texture(g, name, draw) {
+  const graphics = g.add.graphics();
+  draw(graphics);
+  graphics.generateTexture(name, 64, 64);
+  graphics.destroy();
+}
+function makeTextures(s) {
+  texture(s,'floor',(g)=>{
+    g.fillStyle(0x202a2b,1);g.fillRect(0,0,64,64);
+    g.fillStyle(0x263233,.55);g.fillRect(3,3,58,58);
+    g.lineStyle(1,0x354243,.38);g.strokeRect(3,3,58,58);
+    g.lineStyle(1,0x121a1c,.55);g.lineBetween(8,53,56,53);
+    g.fillStyle(0x71807a,.12);g.fillCircle(12,12,1);g.fillCircle(51,27,1);g.fillCircle(34,43,1);
+  });
+  texture(s,'wall',(g)=>{
+    g.fillStyle(0x11191c,1);g.fillRect(0,0,64,64);
+    g.fillStyle(0x344044,1);g.fillRoundedRect(4,5,56,54,5);
+    g.fillStyle(0x475458,1);g.fillRect(7,8,50,5);
+    g.lineStyle(2,0x1b2629,1);g.strokeRoundedRect(4,5,56,54,5);
+    g.lineStyle(1,0x59666a,.7);g.lineBetween(10,31,54,31);g.lineBetween(31,11,31,29);g.lineBetween(18,34,18,55);g.lineBetween(45,34,45,55);
+    g.fillStyle(0x101719,1);g.fillCircle(10,11,2);g.fillCircle(54,11,2);g.fillCircle(10,53,2);g.fillCircle(54,53,2);
+  });
+  texture(s,'player',(g)=>{
+    g.fillStyle(0x000000,.3);g.fillEllipse(32,53,37,13);
+    g.fillStyle(0x151d22,1);g.fillRoundedRect(17,35,12,19,5);g.fillRoundedRect(36,35,12,19,5);
+    g.fillStyle(0x263c48,1);g.fillRoundedRect(12,19,40,28,10);
+    g.fillStyle(0x5bb9b0,1);g.fillRoundedRect(20,5,24,25,10);
+    g.fillStyle(0x172329,1);g.fillRoundedRect(18,13,28,16,7);
+    g.fillStyle(0xe4c5a0,1);g.fillCircle(32,20,8);
+    g.fillStyle(0x172329,1);g.fillRoundedRect(20,18,24,9,4);
+    g.fillStyle(0x7be0cb,1);g.fillCircle(42,34,3);
+  });
+  texture(s,'guard',(g)=>{
+    g.fillStyle(0x000000,.35);g.fillEllipse(32,53,39,13);
+    g.fillStyle(0x20232a,1);g.fillRoundedRect(16,36,13,18,5);g.fillRoundedRect(36,36,13,18,5);
+    g.fillStyle(0x7e3038,1);g.fillRoundedRect(11,19,42,29,9);
+    g.fillStyle(0x30343c,1);g.fillRoundedRect(18,5,28,27,9);
+    g.fillStyle(0xd1a987,1);g.fillCircle(32,21,8);
+    g.fillStyle(0x20232a,1);g.fillRoundedRect(17,16,30,9,4);
+    g.fillStyle(0xff6664,1);g.fillCircle(32,34,3);
+  });
+  texture(s,'loot',(g)=>{
+    g.fillStyle(0x000000,.35);g.fillEllipse(32,52,40,12);
+    g.fillStyle(0x8c642c,1);g.fillRoundedRect(10,20,44,29,6);
+    g.fillStyle(0xe4b85e,1);g.fillRoundedRect(12,17,40,28,5);
+    g.fillStyle(0xffdf8b,1);g.fillRect(16,21,32,4);
+    g.fillStyle(0x906324,1);g.fillRect(27,17,10,29);
+    g.fillStyle(0xffefb7,1);g.fillRoundedRect(28,27,8,8,2);
+    g.fillStyle(0x6f4a20,1);g.fillRect(28,30,8,2);
+  });
+  texture(s,'exit',(g)=>{
+    g.fillStyle(0x000000,.35);g.fillEllipse(32,53,42,12);
+    g.fillStyle(0x1a302a,1);g.fillRoundedRect(9,5,46,50,4);
+    g.fillStyle(0x63b58a,1);g.fillRoundedRect(14,9,36,43,3);
+    g.fillStyle(0x19382e,1);g.fillRect(19,14,26,33);
+    g.fillStyle(0x9be8b6,1);g.fillRect(22,17,20,27);
+    g.fillStyle(0x1b4235,1);g.fillCircle(38,32,2);
+    g.fillStyle(0xc2f5cf,1);g.fillRect(26,3,12,3);
+  });
+}
+class HeistScene extends Phaser.Scene {
+  constructor(){ super('heist'); this.units = {}; this.tiles = []; }
+  create(){
+    makeTextures(this);
+    this.cameras.main.setBackgroundColor('#11191b');
+    this.add.rectangle(BOARD/2,BOARD/2,BOARD,BOARD,0x0b1114).setStrokeStyle(2,0x42504e);
+    for(let r=0;r<SIZE;r++) for(let c=0;c<SIZE;c++){
+      const p=point([r,c]); const floor=this.add.image(p.x,p.y,'floor').setDisplaySize(CELL-2,CELL-2);
+      floor.setAlpha(.95);
+      this.add.rectangle(p.x,p.y,CELL-2,CELL-2).setStrokeStyle(1,0x394545,.35);
+    }
+    this.add.rectangle(BOARD/2,BOARD/2,BOARD-8,BOARD-8).setStrokeStyle(3,0x090e10);
+    this.units.player=this.add.image(0,0,'player').setDisplaySize(57,57).setDepth(10);
+    this.units.guard=this.add.image(0,0,'guard').setDisplaySize(57,57).setDepth(9);
+    this.units.exit=this.add.image(0,0,'exit').setDisplaySize(60,60).setDepth(3);
+    this.units.loot=[];
+    this.flash=this.add.circle(0,0,34,0x66d6c2,.13).setDepth(2);
+    this.guardFlash=this.add.circle(0,0,34,0xf06464,.12).setDepth(2);
+    this.sync(state,true);
+    this.input.on('pointerdown',(pointer)=>{
+      if(busy||!state||state.ended)return;
+      const c=Math.floor((pointer.x-PAD)/CELL),r=Math.floor((pointer.y-PAD)/CELL);
+      if(r>=0&&r<SIZE&&c>=0&&c<SIZE) attemptMove(r,c);
+    });
+    this.tweens.add({targets:this.units.player,scale:1.04,duration:900,yoyo:true,repeat:-1,ease:'Sine.easeInOut'});
+    this.tweens.add({targets:this.flash,alpha:.05,scale:.8,duration:1100,yoyo:true,repeat:-1});
+    this.tweens.add({targets:this.guardFlash,alpha:.04,scale:.8,duration:1000,yoyo:true,repeat:-1});
+    this.input.keyboard.on('keydown',e=>handleKey(e));
+  }
+  drawCellOverlay(p,color,alpha){
+    const ring=this.add.circle(p.x,p.y,30,color,alpha).setDepth(1);
+    this.tweens.add({targets:ring,alpha:0,scale:1.5,duration:550,onComplete:()=>ring.destroy()});
+  }
+  sync(next,instant=false){
+    if(!next)return;
+    const pp=point(next.thief),gp=point(next.guard),ep=point(next.exit);
+    this.units.exit.setPosition(ep.x,ep.y);
+    if(instant){this.units.player.setPosition(pp.x,pp.y);this.units.guard.setPosition(gp.x,gp.y);}
+    else{
+      this.tweens.add({targets:this.units.player,x:pp.x,y:pp.y,duration:180,ease:'Sine.easeInOut'});
+      this.tweens.add({targets:this.units.guard,x:gp.x,y:gp.y,duration:250,ease:'Sine.easeInOut',delay:150});
+      this.drawCellOverlay(pp,0x6ad5c3,.22);
+    }
+    this.flash.setPosition(pp.x,pp.y);this.guardFlash.setPosition(gp.x,gp.y);
+    this.units.loot.forEach(x=>x.destroy());this.units.loot=[];
+    next.loot.forEach(([r,c])=>{const p=point([r,c]);const glow=this.add.circle(p.x,p.y,27,0xe9b95e,.1).setDepth(2);const sprite=this.add.image(p.x,p.y,'loot').setDisplaySize(55,55).setDepth(5);this.units.loot.push(glow,sprite);});
+    this.children.bringToTop(this.units.player);this.children.bringToTop(this.units.guard);
+  }
+}
+function handleKey(e){
+  const map={ArrowUp:[-1,0],w:[-1,0],ArrowDown:[1,0],s:[1,0],ArrowLeft:[0,-1],a:[0,-1],ArrowRight:[0,1],d:[0,1]};
+  const move=map[e.key]||map[e.key.toLowerCase()];
+  if(move&&!$('#game').classList.contains('hidden')){e.preventDefault();if(state)attemptMove(state.thief[0]+move[0],state.thief[1]+move[1]);}
+}
+function updateHud(){
+  if(!state)return;
+  $('#turnLabel').textContent=String(state.turn).padStart(2,'0');
+  $('#lootLabel').textContent=state.collected+' / 3';
+  $('#lootProgress').style.width=(state.collected/3*100)+'%';
+  $('#objectiveText').textContent=state.collected===3?'All valuables secured — reach the marked exit':'Secure '+(3-state.collected)+' remaining valuables';
+  const chasing=state.guard_mode==='CHASE';
+  $('#guardMode').textContent=chasing?'ACTIVE PURSUIT':'PATROL ROUTINE';
+  $('#guardText').textContent=chasing?'Target acquired. Tactical interception engaged.':'Guard is following a fixed patrol route.';
+  $('#guardAvatar').textContent=chasing?'!':'◉';
+  $('#guardAvatar').classList.toggle('danger',chasing);
+  $('#aiMode').textContent=chasing?'CHASE':'PATROL';
+  $('#alertFill').style.width=chasing?'100%':(state.alert?'55%':'18%');
+  $('#alertLabel').textContent=chasing?'CRITICAL':state.alert?'ELEVATED':'LOW';
+  $('#alertLabel').className=chasing?'critical':'';
+  const m=state.metrics||{};
+  $('#nodes').textContent=m.evaluated_nodes||0;
+  $('#pruned').textContent=m.pruned_branches||0;
+  $('#skipped').textContent=m.pruned_nodes||0;
+}
+async function attemptMove(r,c){
+  if(busy||!state||state.ended)return;
+  busy=true;
+  try{
+    const data=await post('/api/move',{game_id:state.game_id,row:r,col:c});
+    state=data.state;
+    if(scene)scene.sync(state,false);
+    updateHud();
+    showToast(data.event);
+    if(state.ended)setTimeout(finish,450);
+  }catch(error){showToast(error.message);}
+  finally{busy=false;}
+}
+async function start(){
+  try{
+    state=await post('/api/new-game');
+    $('#welcome').classList.add('hidden');$('#results').classList.add('hidden');$('#game').classList.remove('hidden');
+    updateHud();
+    if(!game){
+      scene=new HeistScene();
+      game=new Phaser.Game({type:Phaser.AUTO,parent:'gameCanvas',width:BOARD,height:BOARD,backgroundColor:'#11191b',render:{antialias:true,pixelArt:false,roundPixels:true},scale:{mode:Phaser.Scale.FIT,autoCenter:Phaser.Scale.CENTER_BOTH},scene:[scene]});
+    }else if(scene)scene.sync(state,true);
+    $('#eventLog').textContent='You are inside. Watch the patrol and move carefully.';
+  }catch(error){showToast(error.message);}
+}
+function finish(){
+  $('#game').classList.add('hidden');$('#results').classList.remove('hidden');
+  $('#resultTitle').textContent=state.won?'CLEAN GETAWAY':'BUSTED';
+  $('#resultMark').textContent=state.won?'✓':'×';
+  $('#resultMark').classList.toggle('failed',!state.won);
+  $('#resultText').textContent=state.won?'Three valuables secured. No witnesses. You disappeared into the night.':'Security intercepted the operation. Review the patrol and plan a smarter route.';
+  $('#finalTurns').textContent=state.turn;$('#finalLoot').textContent=state.collected+' / 3';$('#finalMode').textContent=state.guard_mode;
+}
+$('#startBtn').addEventListener('click',start);
+$('#againBtn').addEventListener('click',start);
+$('#restartBtn').addEventListener('click',start);
+$('#soundBtn').addEventListener('click',()=>{soundOn=!soundOn;$('#soundBtn').classList.toggle('selected',soundOn);showToast(soundOn?'Sound cues enabled soon':'Sound cues off');});
+window.addEventListener('keydown',e=>{if(e.target===document.body)handleKey(e);});
