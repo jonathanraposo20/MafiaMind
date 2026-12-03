@@ -84,7 +84,7 @@ def new_game():
     return {
         "id": str(uuid.uuid4()), "thief": START, "guard": GUARD_START,
         "loot": loot, "collected": [], "exit": EXIT, "turn": 0,
-        "alert": False, "guard_mode": "PATROL", "guard_facing": (-1, 0),
+        "alert": False, "spotted": False, "guard_mode": "PATROL", "guard_facing": (-1, 0),
         "patrol_visits": {GUARD_START: 1}, "patrol_target": None,
         "ended": False, "won": False, "last_ai": None,
         "metrics": {"evaluated_nodes": 0, "pruned_branches": 0, "pruned_nodes": 0},
@@ -97,7 +97,7 @@ def public_state(g):
         "guard": list(g["guard"]), "loot": [list(p) for p in g["loot"]],
         "collected": len(g["collected"]), "loot_total": 3,
         "exit": list(g["exit"]), "walls": [list(p) for p in sorted(WALLS)],
-        "turn": g["turn"], "alert": g["alert"], "guard_mode": g["guard_mode"],
+        "turn": g["turn"], "alert": g["alert"], "spotted": g.get("spotted", False), "guard_mode": g["guard_mode"],
         "guard_facing": list(g.get("guard_facing", (-1, 0))),
         "flashlight_cells": [list(p) for p in flashlight_cells(g["guard"], g.get("guard_facing", (-1, 0)))],
         "ended": g["ended"], "won": g["won"], "last_ai": g["last_ai"],
@@ -194,6 +194,8 @@ def patrol_guard(g):
 
 def guard_turn(g):
     if flashlight_detects(g["thief"], g["guard"], g.get("guard_facing", (-1, 0))):
+        if not g["alert"]:
+            g["spotted"] = True
         g["alert"] = True
     if g["alert"]:
         g["guard_mode"] = "CHASE"
@@ -249,6 +251,7 @@ def api_move():
         return jsonify({"error": "You can only move one open tile at a time."}), 400
 
     g["thief"] = target
+    g["spotted"] = False  # One-turn event for the client's detection animation.
     g["turn"] += 1
     event = "You moved through the facility."
     if target in g["loot"]:
@@ -270,6 +273,8 @@ def api_move():
             g["won"] = False
             event = "Caught! The guard intercepted you."
         elif flashlight_detects(g["thief"], g["guard"], g.get("guard_facing", (-1, 0))):
+            if not g["alert"]:
+                g["spotted"] = True
             g["alert"] = True
             g["guard_mode"] = "CHASE"
             event = "Security spotted you! The guard is now hunting you."
