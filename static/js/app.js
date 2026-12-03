@@ -36,7 +36,7 @@ function createCharacter(isGuard=false) {
   const root=new THREE.Group(), uniform=mat(isGuard?0x2864a0:0x9b2635,.48), dark=mat(0x15191e), skin=mat(isGuard?0xe5b58f:0xd9a77e), accent=mat(isGuard?0xf0c84c:0xe9d7b2), white=mat(0xf2eadb);
   const base=new THREE.Mesh(new THREE.CylinderGeometry(.43,.47,.13,32),dark);base.position.y=.08;root.add(base);
   const ring=new THREE.Mesh(new THREE.TorusGeometry(.42,.035,8,36),accent);ring.rotation.x=Math.PI/2;ring.position.y=.16;root.add(ring);
-  const torso=sphere(root,0,.34,.02,isGuard?.39:.29,uniform,24);torso.scale.set(isGuard?1.34:1.02,.66,isGuard?1.22:1.12);
+  const torso=sphere(root,0,.34,.02,isGuard ? .39 : .29,uniform,24);torso.scale.set(isGuard?1.34:1.02,.66,isGuard?1.22:1.12);
   const head=sphere(root,0,.43,-.31,isGuard?.205:.19,skin,20);head.scale.set(1,.68,1.05);
   if(isGuard){
     const belly=sphere(root,0,.31,.10,.34,uniform,24);belly.scale.set(1.22,.7,1.15);
