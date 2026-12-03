@@ -54,7 +54,7 @@ def new_game():
     return {
         "id": str(uuid.uuid4()), "thief": START, "guard": GUARD_START,
         "loot": loot, "collected": [], "exit": EXIT, "turn": 0,
-        "alert": False, "guard_mode": "PATROL", "patrol_visits": {GUARD_START: 1},
+        "alert": False, "guard_mode": "PATROL", "patrol_visits": {GUARD_START: 1}, "patrol_target": None,
         "ended": False, "won": False, "last_ai": None,
         "metrics": {"evaluated_nodes": 0, "pruned_branches": 0, "pruned_nodes": 0},
     }
@@ -119,18 +119,20 @@ def minimax_guard(thief, guard, loot, exit_pos, depth=3, alpha=float("-inf"), be
 
 
 def patrol_guard(g):
-    """Explore the full walkable map, preferring less-visited distant tiles."""
+    """Run broad patrol sweeps between distant, under-visited areas."""
     start = g["guard"]
     visits = g.setdefault("patrol_visits", {start: 1})
+
+    # Build shortest paths from the guard, keeping the thief's tile out of
+    # patrol routes. A patrol should not capture unless the guard is alerted.
     queue = deque([(start, None, 0)])
     seen = {start}
-    reachable = []
-
+    reachable = {}
     while queue:
         position, first_step, steps = queue.popleft()
         if position != start:
-            reachable.append((position, first_step, steps))
-        for nxt in neighbors(position):
+            reachable[position] = (first_step, steps)
+        for nxt in neighbors(position, (g["thief"],)):
             if nxt not in seen:
                 seen.add(nxt)
                 queue.append((nxt, nxt if first_step is None else first_step, steps + 1))
@@ -138,17 +140,22 @@ def patrol_guard(g):
     if not reachable:
         return start
 
-    least_visited = min(visits.get(position, 0) for position, _, _ in reachable)
-    candidates = [
-        item for item in reachable
-        if visits.get(item[0], 0) == least_visited
-    ]
-    # Break ties by exploring farther into the facility, then choose randomly
-    # among equally good routes so patrols do not look mechanical.
-    farthest = max(item[2] for item in candidates)
-    candidates = [item for item in candidates if item[2] == farthest]
-    destination, next_step, _ = random.choice(candidates)
+    target = g.get("patrol_target")
+    if target not in reachable:
+        # Choose among distant, least-visited destinations across the whole
+        # connected map, rather than repeatedly following one corridor.
+        distant = [p for p, (_, steps) in reachable.items() if steps >= 3]
+        pool = distant or list(reachable)
+        least_seen = min(visits.get(p, 0) for p in pool)
+        candidates = [p for p in pool if visits.get(p, 0) == least_seen]
+        target = random.choice(candidates)
+        g["patrol_target"] = target
+
+    next_step, _ = reachable[target]
     visits[next_step] = visits.get(next_step, 0) + 1
+    if next_step == target:
+        visits[target] = visits.get(target, 0) + 1
+        g["patrol_target"] = None
     return next_step
 
 
