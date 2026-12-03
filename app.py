@@ -102,7 +102,9 @@ def minimax_guard(thief, guard, loot, exit_pos, depth=3, alpha=float("-inf"), be
                 break
         return best, choice, metrics
     best, choice = float("inf"), None
-    options = neighbors(guard, (thief,))
+    # The guard must be allowed to step onto the thief's tile: that is the capture move.
+    # Only the thief's simulated moves exclude the guard's current tile.
+    options = neighbors(guard)
     for move in options:
         value, _, _ = minimax_guard(thief, move, loot, exit_pos, depth - 1, alpha, beta, True, metrics)
         if value < best:
