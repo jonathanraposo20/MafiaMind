@@ -1,346 +1,325 @@
 from __future__ import annotations
 
-import copy
 import random
+import os
+from collections import deque
 import uuid
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 from flask import Flask, jsonify, render_template, request
 
 app = Flask(__name__)
-app.config["SECRET_KEY"] = "mafiamind-local-secret"
 
-SUSPECTS = {
-    "maya": {
-        "name": "Maya Chen", "initials": "MC", "role_title": "Student Journalist",
-        "tagline": "Curious, incisive, impossible to intimidate.", "personality": "analytical",
-        "color": "#78dce8", "bio": "Edits the campus paper and remembers every detail she hears.",
-        "tell": "Corrects small inaccuracies before answering bigger questions.",
-        "traits": ["Observant", "Direct", "Evidence-led"],
-    },
-    "leo": {
-        "name": "Leo Martins", "initials": "LM", "role_title": "Drama Society Lead",
-        "tagline": "Charismatic, expressive, and always performing.", "personality": "dramatic",
-        "color": "#c792ea", "bio": "A natural storyteller who can turn a hallway into a stage.",
-        "tell": "Uses vivid metaphors and gestures when a question gets personal.",
-        "traits": ["Charismatic", "Emotional", "Persuasive"],
-    },
-    "nora": {
-        "name": "Nora Okafor", "initials": "NO", "role_title": "Computer Science Major",
-        "tagline": "Quiet, precise, and always three steps ahead.", "personality": "logical",
-        "color": "#c3e88d", "bio": "Prefers clean systems, clear inputs, and verifiable outputs.",
-        "tell": "Pauses to define exactly what she thinks a question means.",
-        "traits": ["Precise", "Reserved", "Methodical"],
-    },
-    "sam": {
-        "name": "Sam Rivera", "initials": "SR", "role_title": "Campus Resident Assistant",
-        "tagline": "Warm, protective, and everyone’s first call.", "personality": "empathetic",
-        "color": "#f78c6c", "bio": "Knows the residence halls and looks after people who feel overlooked.",
-        "tell": "Answers with concern for others, even when the question is about them.",
-        "traits": ["Warm", "Protective", "Community-minded"],
-    },
-    "viktor": {
-        "name": "Viktor Hale", "initials": "VH", "role_title": "Business Club Treasurer",
-        "tagline": "Polished, guarded, and allergic to loose ends.", "personality": "guarded",
-        "color": "#ffcb6b", "bio": "Runs club finances and treats every conversation like a negotiation.",
-        "tell": "Redirects questions toward procedure, receipts, and who else was present.",
-        "traits": ["Controlled", "Ambitious", "Guarded"],
-    },
+# Allow the separately hosted Vercel frontend to call this Render API.
+ALLOWED_ORIGINS = {
+    origin.strip().rstrip("/")
+    for origin in os.environ.get(
+        "FRONTEND_ORIGINS",
+        "https://mafia-mind-six.vercel.app",
+    ).split(",")
+    if origin.strip()
 }
 
-QUESTIONS = [
-    {"id": "alibi", "label": "Where were you at 10:15?", "icon": "◷", "description": "Pin down the timeline."},
-    {"id": "motive", "label": "Who had a motive?", "icon": "◇", "description": "Probe alliances and resentments."},
-    {"id": "detail", "label": "What did you notice?", "icon": "⌕", "description": "Ask for an observation only a witness could know."},
-    {"id": "pressure", "label": "I found a contradiction.", "icon": "!", "description": "Apply pressure and watch the reaction."},
-]
 
-PERSONALITY_LINES = {
-    "analytical": {
-        "alibi": "I was in the archive room, indexing the paper's source notes. The access log should confirm it.",
-        "motive": "Motive is not evidence. Start with who benefited from the missing keycard.",
-        "detail": "The corridor light flickered twice. It was 10:17, not 10:15. I wrote it down.",
-        "pressure": "That is not a contradiction. Your timeline has a two-minute gap, though.",
-    },
-    "dramatic": {
-        "alibi": "Backstage, darling. Rehearsing the same monologue until everyone begged for silence.",
-        "motive": "Everyone has a motive in a story. The question is who had the nerve to act.",
-        "detail": "A shadow crossed the frosted glass. Very theatrical. Very suspicious.",
-        "pressure": "A contradiction? Or a plot twist? You will need a better second act than that.",
-    },
-    "logical": {
-        "alibi": "The lab terminal recorded my session from 10:02 through 10:31. That is the relevant interval.",
-        "motive": "The strongest motive belongs to whoever needed the investigation delayed.",
-        "detail": "The keypad was warm, but the handle was not. Someone used a code, not a key.",
-        "pressure": "Your premise is incomplete. State which timestamp you believe conflicts.",
-    },
-    "empathetic": {
-        "alibi": "I was checking on first-years in North Hall. They were shaken, so I stayed longer than planned.",
-        "motive": "Please do not turn fear into a motive. Ask who had something to lose.",
-        "detail": "I noticed someone leaving quickly, but I did not see their face. I am sorry.",
-        "pressure": "I may have misspoken, but I would never put those students at risk.",
-    },
-    "guarded": {
-        "alibi": "My records show I was balancing the club books. I have nothing else to add.",
-        "motive": "Motive is cheap. Opportunity and access are what matter.",
-        "detail": "I noticed the security desk was unattended. That is a staff issue, not mine.",
-        "pressure": "You are making an accusation without documentation. Be precise.",
-    },
-}
+@app.after_request
+def add_cors_headers(response):
+    origin = request.headers.get("Origin", "").rstrip("/")
+    if origin in ALLOWED_ORIGINS:
+        response.headers["Access-Control-Allow-Origin"] = origin
+        response.headers["Vary"] = "Origin"
+        response.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+        response.headers["Access-Control-Allow-Headers"] = "Content-Type"
+    return response
 
-EVIDENCE_LIBRARY = {
-    "alibi": {"label": "Timeline fragment", "icon": "◷", "base": 5},
-    "motive": {"label": "Motive thread", "icon": "◇", "base": 4},
-    "detail": {"label": "Witness detail", "icon": "⌕", "base": 6},
-    "pressure": {"label": "Pressure response", "icon": "!", "base": 7},
-}
-
-STRATEGIES = ("rapport", "precision", "pressure")
-DEFENSES = ("deflect", "clarify", "counter")
+SIZE = 7
+WALLS = {(1, 1), (1, 2), (1, 4), (2, 4), (3, 1), (3, 2), (4, 2), (5, 4), (5, 5)}
+START = (0, 0)
+GUARD_START = (6, 6)
+EXIT = (6, 0)
+LOOT_SPAWNS = [(0, 5), (3, 4), (5, 1), (2, 6), (4, 5)]
+MOVES = [(0, 1), (1, 0), (0, -1), (-1, 0)]
+GAMES: dict[str, dict[str, Any]] = {}
 
 
-def new_game() -> Dict[str, Any]:
-    names = list(SUSPECTS)
-    mafia = random.choice(names)
+def inside(p):
+    return 0 <= p[0] < SIZE and 0 <= p[1] < SIZE
+
+
+def neighbors(p, blocked=()):
+    blocked = set(blocked)
+    out = []
+    for dr, dc in MOVES:
+        q = (p[0] + dr, p[1] + dc)
+        if inside(q) and q not in WALLS and q not in blocked:
+            out.append(q)
+    return out
+
+
+def distance(a, b):
+    return abs(a[0] - b[0]) + abs(a[1] - b[1])
+
+
+def line_of_sight(a, b):
+    if distance(a, b) > 3:
+        return False
+    if a[0] == b[0]:
+        step = 1 if b[1] > a[1] else -1
+        return all((a[0], c) not in WALLS for c in range(a[1] + step, b[1], step))
+    if a[1] == b[1]:
+        step = 1 if b[0] > a[0] else -1
+        return all((r, a[1]) not in WALLS for r in range(a[0] + step, b[0], step))
+    return False
+
+
+def flashlight_cells(guard, facing, walls=WALLS):
+    """Return visible tiles in a short, widening forward flashlight beam."""
+    dr, dc = facing
+    side = (-dc, dr)
+    cells = []
+    for forward in range(1, 4):
+        half_width = forward // 2
+        for lateral in range(-half_width, half_width + 1):
+            target = (guard[0] + dr * forward + side[0] * lateral,
+                      guard[1] + dc * forward + side[1] * lateral)
+            if not inside(target) or target in walls:
+                continue
+            # A wall anywhere along the direct grid ray blocks this tile.
+            steps = max(abs(target[0] - guard[0]), abs(target[1] - guard[1]))
+            blocked = False
+            for step in range(1, steps):
+                rr = round(guard[0] + (target[0] - guard[0]) * step / steps)
+                cc = round(guard[1] + (target[1] - guard[1]) * step / steps)
+                if (rr, cc) in walls:
+                    blocked = True
+                    break
+            if not blocked:
+                cells.append(target)
+    return cells
+
+
+def flashlight_detects(thief, guard, facing):
+    return thief in flashlight_cells(guard, facing)
+
+
+def new_game():
+    loot = random.sample(LOOT_SPAWNS, 3)
     return {
-        "id": str(uuid.uuid4()), "mafia": mafia, "turn": 0, "max_turns": 12,
-        "suspects": {sid: {"suspicion": 8, "interrogated": 0, "evidence": []} for sid in names},
-        "evidence": [], "history": [], "ended": False, "score": 0, "last_ai": None,
+        "id": str(uuid.uuid4()), "thief": START, "guard": GUARD_START,
+        "loot": loot, "collected": [], "exit": EXIT, "turn": 0,
+        "alert": False, "spotted": False, "flashlight_seen": False, "guard_mode": "PATROL", "guard_facing": (-1, 0),
+        "patrol_visits": {GUARD_START: 1}, "patrol_target": None,
+        "ended": False, "won": False, "last_ai": None,
+        "metrics": {"evaluated_nodes": 0, "pruned_branches": 0, "pruned_nodes": 0},
     }
 
 
-def public_state(game: Dict[str, Any], reveal: bool = False) -> Dict[str, Any]:
-    suspects = []
-    for sid, profile in SUSPECTS.items():
-        stats = game["suspects"][sid]
-        item = {"id": sid, **profile, "suspicion": stats["suspicion"], "interrogated": stats["interrogated"], "evidence": stats["evidence"]}
-        if reveal:
-            item["secret_role"] = "MAFIA" if sid == game["mafia"] else "INNOCENT"
-        suspects.append(item)
-    return {"game_id": game["id"], "turn": game["turn"], "max_turns": game["max_turns"], "suspects": suspects,
-            "evidence": game["evidence"], "history": game["history"][-8:], "ended": game["ended"], "score": game["score"],
-            "last_ai": game["last_ai"], "role_revealed": reveal}
+def public_state(g):
+    return {
+        "game_id": g["id"], "size": SIZE, "thief": list(g["thief"]),
+        "guard": list(g["guard"]), "loot": [list(p) for p in g["loot"]],
+        "collected": len(g["collected"]), "loot_total": 3,
+        "exit": list(g["exit"]), "walls": [list(p) for p in sorted(WALLS)],
+        "turn": g["turn"], "alert": g["alert"], "spotted": g.get("spotted", False), "guard_mode": g["guard_mode"],
+        "guard_facing": list(g.get("guard_facing", (-1, 0))),
+        "flashlight_cells": [list(p) for p in flashlight_cells(g["guard"], g.get("guard_facing", (-1, 0)))],
+        "ended": g["ended"], "won": g["won"], "last_ai": g["last_ai"],
+        "metrics": g["metrics"],
+    }
 
 
-def evaluate_state(state: Dict[str, Any]) -> float:
-    """Evaluate only what the detective can observe.
-
-    The hidden role assignment is deliberately not an input.  The heuristic
-    ranks the strongest public suspect hypothesis, evidence quality, separation
-    from the next hypothesis, and investigation progress.  The engine still
-    keeps the real role for final accusation validation, but the search never
-    reads it.
-    """
-    candidate_scores = {}
-    for suspect, stats in state["suspects"].items():
-        evidence_strength = sum(
-            item["strength"]
-            for item in state.get("evidence", [])
-            if item.get("suspect") == suspect
-        )
-        candidate_scores[suspect] = (
-            stats["suspicion"] + evidence_strength + len(stats["evidence"]) * 2
-        )
-
-    ranked = sorted(candidate_scores.values(), reverse=True)
-    strongest = ranked[0] if ranked else 0
-    runner_up = ranked[1] if len(ranked) > 1 else 0
-    evidence_quality = sum(item.get("strength", 0) for item in state.get("evidence", []))
-    progress = state.get("turn", 0) + sum(
-        item["interrogated"] for item in state["suspects"].values()
-    )
-    separation = strongest - runner_up
-    confidence = min(30, evidence_quality * 1.5)
-    progress_value = min(15, progress * 0.75)
-    return round(strongest * 1.8 + separation * 2.5 + confidence + progress_value - state.get("turn", 0) * 0.25, 3)
+def thief_score(thief, guard, loot, exit_pos):
+    remaining = list(loot)
+    nearest_loot = min((distance(thief, p) for p in remaining), default=0)
+    loot_value = (3 - len(remaining)) * 45
+    exit_distance = distance(thief, exit_pos)
+    guard_distance = distance(thief, guard)
+    return loot_value - nearest_loot * 4 - (exit_distance * 2 if not remaining else 0) + min(guard_distance, 6) * 3
 
 
-def apply_strategy(state: Dict[str, Any], suspect: str, strategy: str, defense: str, mafia: str) -> Dict[str, Any]:
-    next_state = copy.deepcopy(state)
-    stats = next_state["suspects"][suspect]
-    stats["interrogated"] += 1
-    is_mafia = suspect == mafia
-    defense_delta = {"deflect": 0, "clarify": 1, "counter": 2}[defense]
-    strategy_delta = {"rapport": 1, "precision": 3, "pressure": 5}[strategy]
-    if is_mafia:
-        gain = max(0, strategy_delta - defense_delta)
-        stats["suspicion"] = min(100, stats["suspicion"] + gain)
-        if gain >= 3:
-            stats["evidence"].append(strategy)
-    else:
-        stats["suspicion"] = max(0, stats["suspicion"] - (1 if strategy == "rapport" else 0))
-        if strategy == "pressure" and defense == "counter":
-            stats["suspicion"] = min(100, stats["suspicion"] + 1)
-    next_state["turn"] += 1
-    return next_state
-
-
-def apply_search_action(state: Dict[str, Any], suspect: str, strategy: str, defense: str) -> Dict[str, Any]:
-    """Simulate a public-information action for Minimax.
-
-    This intentionally has no role parameter.  It models how an observable
-    interrogation changes suspicion and evidence regardless of who is secretly
-    Mafia; the actual role-specific outcome is applied only by the game engine.
-    """
-    next_state = copy.deepcopy(state)
-    stats = next_state["suspects"][suspect]
-    stats["interrogated"] += 1
-    defense_delta = {"deflect": 0, "clarify": 1, "counter": 2}[defense]
-    strategy_delta = {"rapport": 1, "precision": 3, "pressure": 5}[strategy]
-    observed_gain = max(0, strategy_delta - defense_delta)
-    stats["suspicion"] = min(100, stats["suspicion"] + observed_gain)
-    if observed_gain >= 2:
-        stats["evidence"].append(f"{strategy}:{defense}")
-        next_state["evidence"].append(
-            {"suspect": suspect, "strength": observed_gain, "simulated": True}
-        )
-    next_state["turn"] += 1
-    return next_state
-
-
-def _new_search_metrics() -> Dict[str, int]:
-    return {"evaluated_nodes": 0, "pruned_branches": 0, "pruned_nodes": 0}
-
-
-def _full_tree_nodes(state: Dict[str, Any], depth: int, maximizing: bool) -> int:
-    """Return complete subtree size, stopping at depth or the turn limit."""
-    if depth <= 0 or state.get("turn", 0) >= state.get("max_turns", 12):
-        return 1
-    if maximizing:
-        return 1 + len(STRATEGIES) * _full_tree_nodes(state, depth, False)
-    child_state = {"turn": state.get("turn", 0) + 1, "max_turns": state.get("max_turns", 12)}
-    return 1 + len(DEFENSES) * _full_tree_nodes(child_state, depth - 1, True)
-
-
-def minimax(
-    state: Dict[str, Any],
-    suspect: str,
-    depth: int,
-    alpha: float,
-    beta: float,
-    maximizing: bool,
-    metrics: Optional[Dict[str, int]] = None,
-    pending_strategy: Optional[str] = None,
-) -> Tuple[float, List[str], Dict[str, int]]:
-    """Minimax with alpha-beta pruning.
-
-    MAX is the detective and chooses one of STRATEGIES. MIN is the Mafia and
-    responds with one of every DEFENSES option. The pending strategy is applied
-    only once when MIN selects a defense, avoiding duplicate actions. The search
-    uses only the public game state; no hidden role is passed to this function.
-    """
-    metrics = metrics if metrics is not None else _new_search_metrics()
+def minimax_guard(thief, guard, loot, exit_pos, depth=3, alpha=float("-inf"), beta=float("inf"), maximizing=True, metrics=None):
+    if metrics is None:
+        metrics = {"evaluated_nodes": 0, "pruned_branches": 0, "pruned_nodes": 0}
     metrics["evaluated_nodes"] += 1
-    if depth <= 0 or state.get("turn", 0) >= state.get("max_turns", 12):
-        return evaluate_state(state), [], metrics
-
+    if thief == guard:
+        return -1000, None, metrics
+    if depth == 0:
+        return thief_score(thief, guard, loot, exit_pos), None, metrics
     if maximizing:
-        best_value, best_line = float("-inf"), []
-        for index, strategy in enumerate(STRATEGIES):
-            value, line, _ = minimax(
-                state, suspect, depth, alpha, beta, False, metrics, strategy
-            )
-            if value > best_value:
-                best_value, best_line = value, [strategy] + line
-            alpha = max(alpha, best_value)
+        best, choice = float("-inf"), None
+        for move in neighbors(thief, (guard,)):
+            value, _, _ = minimax_guard(move, guard, loot, exit_pos, depth - 1, alpha, beta, False, metrics)
+            if value > best:
+                best, choice = value, move
+            alpha = max(alpha, best)
             if beta <= alpha:
                 metrics["pruned_branches"] += 1
-                metrics["pruned_nodes"] += (len(STRATEGIES) - index - 1) * _full_tree_nodes(state, depth, False)
+                metrics["pruned_nodes"] += max(0, len(neighbors(thief, (guard,))) - neighbors(thief, (guard,)).index(move) - 1)
                 break
-        return best_value, best_line, metrics
-
-    best_value, best_line = float("inf"), []
-    assert pending_strategy in STRATEGIES
-    for index, defense in enumerate(DEFENSES):
-        child = apply_search_action(state, suspect, pending_strategy, defense)
-        value, line, _ = minimax(
-            child, suspect, depth - 1, alpha, beta, True, metrics
-        )
-        if value < best_value:
-            best_value, best_line = value, [defense] + line
-        beta = min(beta, best_value)
+        return best, choice, metrics
+    best, choice = float("inf"), None
+    # The guard must be allowed to step onto the thief's tile: that is the capture move.
+    # Only the thief's simulated moves exclude the guard's current tile.
+    options = neighbors(guard)
+    for move in options:
+        value, _, _ = minimax_guard(thief, move, loot, exit_pos, depth - 1, alpha, beta, True, metrics)
+        if value < best:
+            best, choice = value, move
+        beta = min(beta, best)
         if beta <= alpha:
             metrics["pruned_branches"] += 1
-            metrics["pruned_nodes"] += (len(DEFENSES) - index - 1) * _full_tree_nodes(child, depth - 1, True)
+            metrics["pruned_nodes"] += max(0, len(options) - options.index(move) - 1)
             break
-    return best_value, best_line, metrics
+    return best, choice, metrics
 
 
-def choose_strategy(game: Dict[str, Any], suspect: str) -> Dict[str, Any]:
-    """Run one search from the current evidence-aware game state."""
-    value, line, metrics = minimax(
-        game,
-        suspect,
-        depth=2,
-        alpha=float("-inf"),
-        beta=float("inf"),
-        maximizing=True,
+
+def patrol_guard(g):
+    """Run broad patrol sweeps between distant, under-visited areas."""
+    start = g["guard"]
+    visits = g.setdefault("patrol_visits", {start: 1})
+
+    # Build shortest paths from the guard, keeping the thief's tile out of
+    # patrol routes. A patrol should not capture unless the guard is alerted.
+    queue = deque([(start, None, 0)])
+    seen = {start}
+    reachable = {}
+    while queue:
+        position, first_step, steps = queue.popleft()
+        if position != start:
+            reachable[position] = (first_step, steps)
+        for nxt in neighbors(position, (g["thief"],)):
+            if nxt not in seen:
+                seen.add(nxt)
+                queue.append((nxt, nxt if first_step is None else first_step, steps + 1))
+
+    if not reachable:
+        return start
+
+    target = g.get("patrol_target")
+    if target not in reachable:
+        # Choose among distant, least-visited destinations across the whole
+        # connected map, rather than repeatedly following one corridor.
+        distant = [p for p, (_, steps) in reachable.items() if steps >= 3]
+        pool = distant or list(reachable)
+        least_seen = min(visits.get(p, 0) for p in pool)
+        candidates = [p for p in pool if visits.get(p, 0) == least_seen]
+        target = random.choice(candidates)
+        g["patrol_target"] = target
+
+    next_step, _ = reachable[target]
+    visits[next_step] = visits.get(next_step, 0) + 1
+    if next_step == target:
+        visits[target] = visits.get(target, 0) + 1
+        g["patrol_target"] = None
+    return next_step
+
+
+def update_flashlight_detection(g):
+    """Register only a new sighting edge; re-arm after the thief leaves the beam."""
+    detected = flashlight_detects(
+        g["thief"], g["guard"], g.get("guard_facing", (-1, 0))
     )
-    return {
-        "strategy": line[0],
-        "defense": line[1] if len(line) > 1 else "deflect",
-        "value": round(value, 2),
-        "line": line,
-        "depth": 2,
-        "pruning": "enabled",
-        **metrics,
-    }
+    if detected and not g.get("flashlight_seen", False):
+        g["spotted"] = True
+    g["flashlight_seen"] = detected
+    if detected:
+        g["alert"] = True
+        g["guard_mode"] = "CHASE"
+    return detected
 
 
-GAMES: Dict[str, Dict[str, Any]] = {}
+def guard_turn(g):
+    update_flashlight_detection(g)
+    if g["alert"]:
+        g["guard_mode"] = "CHASE"
+        _, move, metrics = minimax_guard(
+            g["thief"], g["guard"], g["loot"], g["exit"], depth=3,
+            maximizing=False,
+        )
+        if move is None:
+            options = neighbors(g["guard"])
+            move = min(options, key=lambda p: distance(p, g["thief"])) if options else g["guard"]
+        g["metrics"] = metrics
+        g["last_ai"] = {"mode": "CHASE", "decision": "Minimax interception", **metrics}
+        old_guard = g["guard"]
+        g["guard"] = move
+        delta = (move[0] - old_guard[0], move[1] - old_guard[1])
+        if delta != (0, 0):
+            g["guard_facing"] = delta
+        update_flashlight_detection(g)
+    else:
+        g["guard_mode"] = "PATROL"
+        old_guard = g["guard"]
+        g["guard"] = patrol_guard(g)
+        delta = (g["guard"][0] - old_guard[0], g["guard"][1] - old_guard[1])
+        if delta != (0, 0):
+            g["guard_facing"] = delta
+        update_flashlight_detection(g)
+        g["last_ai"] = {"mode": "PATROL", "decision": "Dynamic facility sweep", "evaluated_nodes": 0, "pruned_branches": 0, "pruned_nodes": 0}
 
-@app.route("/")
+
+@app.get("/health")
+def health():
+    return jsonify({"status": "ok", "service": "mafiamind-api"})
+
+
+@app.get("/")
 def index():
     return render_template("index.html")
 
+
 @app.post("/api/new-game")
 def api_new_game():
-    game = new_game(); GAMES[game["id"]] = game
-    return jsonify(public_state(game))
+    g = new_game()
+    GAMES[g["id"]] = g
+    return jsonify(public_state(g))
 
-@app.get("/api/game/<game_id>")
-def api_get_game(game_id: str):
-    game = GAMES.get(game_id)
-    if not game: return jsonify({"error": "Game not found"}), 404
-    return jsonify(public_state(game, game["ended"]))
 
-@app.post("/api/interrogate")
-def api_interrogate():
-    payload = request.get_json(silent=True) or {}
-    game = GAMES.get(payload.get("game_id")); suspect = payload.get("suspect"); question = payload.get("question")
-    if not game or suspect not in SUSPECTS or question not in PERSONALITY_LINES[SUSPECTS[suspect]["personality"]]:
-        return jsonify({"error": "Invalid interrogation request"}), 400
-    if game["ended"] or game["turn"] >= game["max_turns"]:
-        return jsonify({"error": "The case is closed"}), 400
-    decision = choose_strategy(game, suspect)
-    strategy = decision["strategy"]
-    defense = decision["defense"]
-    game.update(apply_strategy(game, suspect, strategy, defense, game["mafia"]))
-    stats = game["suspects"][suspect]
-    evidence_def = EVIDENCE_LIBRARY[question]
-    strength = evidence_def["base"] + (2 if suspect == game["mafia"] and strategy in ("precision", "pressure") else 0)
-    evidence = {"id": str(uuid.uuid4()), "suspect": suspect, "label": evidence_def["label"], "icon": evidence_def["icon"], "question": question, "strength": strength, "turn": game["turn"]}
-    stats["evidence"].append(evidence["label"]); game["evidence"].append(evidence)
-    response = PERSONALITY_LINES[SUSPECTS[suspect]["personality"]][question]
-    ai_note = (
-        f"Minimax selected {strategy} (value {decision['value']}); "
-        f"public-information defense simulation selected: {defense}. "
-        f"Nodes: {decision['evaluated_nodes']}; cutoff events: {decision['pruned_branches']}; "
-        f"skipped nodes: {decision['pruned_nodes']}."
-    )
-    game["last_ai"] = {**decision, "defense": defense, "suspect": suspect}
-    game["history"].append({"suspect": suspect, "question": question, "response": response, "ai_note": ai_note, "turn": game["turn"]})
-    return jsonify({"state": public_state(game), "response": response, "evidence": evidence, "ai_note": ai_note})
+@app.post("/api/move")
+def api_move():
+    data = request.get_json(silent=True) or {}
+    g = GAMES.get(data.get("game_id"))
+    if not g:
+        return jsonify({"error": "Game not found. Start a new heist."}), 404
+    if g["ended"]:
+        return jsonify({"error": "This heist is already over."}), 400
+    try:
+        target = (int(data["row"]), int(data["col"]))
+    except (KeyError, TypeError, ValueError):
+        return jsonify({"error": "Invalid move."}), 400
+    if target not in neighbors(g["thief"]):
+        return jsonify({"error": "You can only move one open tile at a time."}), 400
 
-@app.post("/api/accuse")
-def api_accuse():
-    payload = request.get_json(silent=True) or {}; game = GAMES.get(payload.get("game_id")); accused = payload.get("suspect")
-    if not game or accused not in SUSPECTS: return jsonify({"error": "Invalid accusation"}), 400
-    if game["ended"]: return jsonify({"error": "The case is already closed"}), 400
-    game["ended"] = True; correct = accused == game["mafia"]
-    evidence_score = sum(e["strength"] for e in game["evidence"] if e["suspect"] == accused)
-    game["score"] = max(0, (100 if correct else 20) + evidence_score * 3 - game["turn"] * 2)
-    return jsonify({"correct": correct, "mafia": game["mafia"], "score": game["score"], "state": public_state(game, True)})
+    g["thief"] = target
+    g["spotted"] = False  # One-turn event for the client's detection animation.
+    g["turn"] += 1
+    event = "You moved through the facility."
+    if target in g["loot"]:
+        g["loot"].remove(target)
+        g["collected"].append(target)
+        event = f"Loot secured! {len(g['collected'])}/3 collected."
+    if target == g["guard"]:
+        g["ended"] = True
+        g["won"] = False
+        event = "Caught! The guard intercepted you."
+    elif len(g["collected"]) == 3 and target == g["exit"]:
+        g["ended"] = True
+        g["won"] = True
+        event = "Clean getaway! The heist is complete."
+    else:
+        guard_turn(g)
+        if g["guard"] == g["thief"]:
+            g["ended"] = True
+            g["won"] = False
+            event = "Caught! The guard intercepted you."
+        elif g["spotted"]:
+            event = "Security spotted you! The guard is now hunting you."
+        elif len(g["collected"]) == 3 and g["thief"] == g["exit"]:
+            g["ended"] = True
+            g["won"] = True
+            event = "Clean getaway! The heist is complete."
+    return jsonify({"state": public_state(g), "event": event})
+
 
 if __name__ == "__main__":
-    app.run(debug=True, port=5000)
+    app.run(debug=os.environ.get("FLASK_DEBUG", "false").lower() == "true", port=int(os.environ.get("PORT", "5000")))
