@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import random
+import os
 from collections import deque
 import uuid
 from typing import Any
@@ -8,6 +9,27 @@ from typing import Any
 from flask import Flask, jsonify, render_template, request
 
 app = Flask(__name__)
+
+# Allow the separately hosted Vercel frontend to call this Render API.
+ALLOWED_ORIGINS = {
+    origin.strip().rstrip("/")
+    for origin in os.environ.get(
+        "FRONTEND_ORIGINS",
+        "https://mafia-mind-six.vercel.app",
+    ).split(",")
+    if origin.strip()
+}
+
+
+@app.after_request
+def add_cors_headers(response):
+    origin = request.headers.get("Origin", "").rstrip("/")
+    if origin in ALLOWED_ORIGINS:
+        response.headers["Access-Control-Allow-Origin"] = origin
+        response.headers["Vary"] = "Origin"
+        response.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+        response.headers["Access-Control-Allow-Headers"] = "Content-Type"
+    return response
 
 SIZE = 7
 WALLS = {(1, 1), (1, 2), (1, 4), (2, 4), (3, 1), (3, 2), (4, 2), (5, 4), (5, 5)}
@@ -236,6 +258,11 @@ def guard_turn(g):
         g["last_ai"] = {"mode": "PATROL", "decision": "Dynamic facility sweep", "evaluated_nodes": 0, "pruned_branches": 0, "pruned_nodes": 0}
 
 
+@app.get("/health")
+def health():
+    return jsonify({"status": "ok", "service": "mafiamind-api"})
+
+
 @app.get("/")
 def index():
     return render_template("index.html")
@@ -295,4 +322,4 @@ def api_move():
 
 
 if __name__ == "__main__":
-    app.run(debug=True, port=5000)
+    app.run(debug=os.environ.get("FLASK_DEBUG", "false").lower() == "true", port=int(os.environ.get("PORT", "5000")))
