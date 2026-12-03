@@ -55,7 +55,7 @@ def flashlight_cells(guard, facing, walls=WALLS):
     side = (-dc, dr)
     cells = []
     for forward in range(1, 4):
-        half_width = (forward - 1) // 2
+        half_width = forward // 2
         for lateral in range(-half_width, half_width + 1):
             target = (guard[0] + dr * forward + side[0] * lateral,
                       guard[1] + dc * forward + side[1] * lateral)
