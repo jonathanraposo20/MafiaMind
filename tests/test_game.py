@@ -193,3 +193,18 @@ def test_flashlight_alert_retriggers_only_after_losing_and_regaining_sight():
     game["thief"] = (3, 4)
     assert update_flashlight_detection(game) is True
     assert game["spotted"] is True
+
+
+def test_health_endpoint_is_available_for_render():
+    response = app.test_client().get("/health")
+    assert response.status_code == 200
+    assert response.get_json()["status"] == "ok"
+
+
+def test_api_allows_configured_vercel_origin():
+    response = app.test_client().options(
+        "/api/new-game",
+        headers={"Origin": "https://mafia-mind-six.vercel.app"},
+    )
+    assert response.headers["Access-Control-Allow-Origin"] == "https://mafia-mind-six.vercel.app"
+    assert "POST" in response.headers["Access-Control-Allow-Methods"]
