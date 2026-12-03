@@ -1,8 +1,10 @@
 const $ = (s) => document.querySelector(s);
-let state = null, busy = false, scene = null, game = null, soundOn = false;
-const CELL = 76, PAD = 18, SIZE = 7, BOARD = CELL * SIZE + PAD * 2;
+let state = null, busy = false, game = null, soundOn = false;
+let scene, camera, renderer, clock, player, guard, lootMeshes = [], exitMesh, floorGroup, wallGroup;
+let playerRig, guardRig, playerParts = [], guardParts = [], cameraAngle = Math.PI * 0.25, cameraRadius = 13;
+const SIZE = 7, TILE = 1.65, HALF = (SIZE - 1) * TILE / 2;
 const key = (r,c) => r + ',' + c;
-const point = ([r,c]) => ({ x: PAD + c * CELL + CELL/2, y: PAD + r * CELL + CELL/2 });
+const world = ([r,c]) => new THREE.Vector3((c - 3) * TILE, 0, (r - 3) * TILE);
 
 async function post(url, body = {}) {
   const response = await fetch(url, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
@@ -15,116 +17,181 @@ function showToast(message) {
   $('#eventLog').classList.add('flash');
   setTimeout(() => $('#eventLog').classList.remove('flash'), 500);
 }
-function texture(g, name, draw) {
-  const graphics = g.add.graphics();
-  draw(graphics);
-  graphics.generateTexture(name, 64, 64);
-  graphics.destroy();
+function mat(color, roughness=.72, metalness=0) {
+  return new THREE.MeshStandardMaterial({color, roughness, metalness});
 }
-function makeTextures(s) {
-  texture(s,'floor',(g)=>{
-    g.fillStyle(0x202a2b,1);g.fillRect(0,0,64,64);
-    g.fillStyle(0x263233,.55);g.fillRect(3,3,58,58);
-    g.lineStyle(1,0x354243,.38);g.strokeRect(3,3,58,58);
-    g.lineStyle(1,0x121a1c,.55);g.lineBetween(8,53,56,53);
-    g.fillStyle(0x71807a,.12);g.fillCircle(12,12,1);g.fillCircle(51,27,1);g.fillCircle(34,43,1);
-  });
-  texture(s,'wall',(g)=>{
-    g.fillStyle(0x11191c,1);g.fillRect(0,0,64,64);
-    g.fillStyle(0x344044,1);g.fillRoundedRect(4,5,56,54,5);
-    g.fillStyle(0x475458,1);g.fillRect(7,8,50,5);
-    g.lineStyle(2,0x1b2629,1);g.strokeRoundedRect(4,5,56,54,5);
-    g.lineStyle(1,0x59666a,.7);g.lineBetween(10,31,54,31);g.lineBetween(31,11,31,29);g.lineBetween(18,34,18,55);g.lineBetween(45,34,45,55);
-    g.fillStyle(0x101719,1);g.fillCircle(10,11,2);g.fillCircle(54,11,2);g.fillCircle(10,53,2);g.fillCircle(54,53,2);
-  });
-  texture(s,'player',(g)=>{
-    g.fillStyle(0x000000,.3);g.fillEllipse(32,53,37,13);
-    g.fillStyle(0x151d22,1);g.fillRoundedRect(17,35,12,19,5);g.fillRoundedRect(36,35,12,19,5);
-    g.fillStyle(0x263c48,1);g.fillRoundedRect(12,19,40,28,10);
-    g.fillStyle(0x5bb9b0,1);g.fillRoundedRect(20,5,24,25,10);
-    g.fillStyle(0x172329,1);g.fillRoundedRect(18,13,28,16,7);
-    g.fillStyle(0xe4c5a0,1);g.fillCircle(32,20,8);
-    g.fillStyle(0x172329,1);g.fillRoundedRect(20,18,24,9,4);
-    g.fillStyle(0x7be0cb,1);g.fillCircle(42,34,3);
-  });
-  texture(s,'guard',(g)=>{
-    g.fillStyle(0x000000,.35);g.fillEllipse(32,53,39,13);
-    g.fillStyle(0x20232a,1);g.fillRoundedRect(16,36,13,18,5);g.fillRoundedRect(36,36,13,18,5);
-    g.fillStyle(0x7e3038,1);g.fillRoundedRect(11,19,42,29,9);
-    g.fillStyle(0x30343c,1);g.fillRoundedRect(18,5,28,27,9);
-    g.fillStyle(0xd1a987,1);g.fillCircle(32,21,8);
-    g.fillStyle(0x20232a,1);g.fillRoundedRect(17,16,30,9,4);
-    g.fillStyle(0xff6664,1);g.fillCircle(32,34,3);
-  });
-  texture(s,'loot',(g)=>{
-    g.fillStyle(0x000000,.35);g.fillEllipse(32,52,40,12);
-    g.fillStyle(0x8c642c,1);g.fillRoundedRect(10,20,44,29,6);
-    g.fillStyle(0xe4b85e,1);g.fillRoundedRect(12,17,40,28,5);
-    g.fillStyle(0xffdf8b,1);g.fillRect(16,21,32,4);
-    g.fillStyle(0x906324,1);g.fillRect(27,17,10,29);
-    g.fillStyle(0xffefb7,1);g.fillRoundedRect(28,27,8,8,2);
-    g.fillStyle(0x6f4a20,1);g.fillRect(28,30,8,2);
-  });
-  texture(s,'exit',(g)=>{
-    g.fillStyle(0x000000,.35);g.fillEllipse(32,53,42,12);
-    g.fillStyle(0x1a302a,1);g.fillRoundedRect(9,5,46,50,4);
-    g.fillStyle(0x63b58a,1);g.fillRoundedRect(14,9,36,43,3);
-    g.fillStyle(0x19382e,1);g.fillRect(19,14,26,33);
-    g.fillStyle(0x9be8b6,1);g.fillRect(22,17,20,27);
-    g.fillStyle(0x1b4235,1);g.fillCircle(38,32,2);
-    g.fillStyle(0xc2f5cf,1);g.fillRect(26,3,12,3);
-  });
+function box(parent, x,y,z, sx,sy,sz, material, cast=true) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz), material);
+  mesh.position.set(x,y,z); mesh.castShadow=cast; mesh.receiveShadow=true; parent.add(mesh); return mesh;
 }
-class HeistScene extends Phaser.Scene {
-  constructor(){ super('heist'); this.units = {}; this.tiles = []; }
-  create(){
-    makeTextures(this);
-    this.cameras.main.setBackgroundColor('#11191b');
-    this.add.rectangle(BOARD/2,BOARD/2,BOARD,BOARD,0x0b1114).setStrokeStyle(2,0x42504e);
-    const wallSet=new Set(state.walls.map(([r,c])=>key(r,c)));
-    for(let r=0;r<SIZE;r++) for(let c=0;c<SIZE;c++){
-      const p=point([r,c]); const floor=this.add.image(p.x,p.y,'floor').setDisplaySize(CELL-2,CELL-2);
-      floor.setAlpha(.95);
-      this.add.rectangle(p.x,p.y,CELL-2,CELL-2).setStrokeStyle(1,0x394545,.35);
-      if(wallSet.has(key(r,c))) this.add.image(p.x,p.y,'wall').setDisplaySize(CELL-2,CELL-2).setDepth(4);
+function sphere(parent,x,y,z,r,material,segments=16) {
+  const mesh=new THREE.Mesh(new THREE.SphereGeometry(r,segments,12),material);
+  mesh.position.set(x,y,z);mesh.castShadow=true;parent.add(mesh);return mesh;
+}
+function cylinder(parent,x,y,z,rt,rb,h,material,segments=16) {
+  const mesh=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,segments),material);
+  mesh.position.set(x,y,z);mesh.castShadow=true;parent.add(mesh);return mesh;
+}
+function createCharacter(isGuard=false) {
+  const root = new THREE.Group();
+  const parts = [];
+  const coat = mat(isGuard?0x702f3a:0x243e49);
+  const dark = mat(isGuard?0x24252c:0x101a20);
+  const skin = mat(0xc99f7c);
+  const accent = mat(isGuard?0xe45b60:0x69d9c2, .35, .15);
+  const torso = box(root,0,1.02,0,.48,.62,.28,coat); parts.push(torso);
+  const head = sphere(root,0,1.52,0,.22,skin); parts.push(head);
+  const hood = sphere(root,0,1.62,-.035,.235,dark); hood.scale.set(1,.7,1); parts.push(hood);
+  const face = box(root,0,1.49,.19,.27,.12,.035,dark); parts.push(face);
+  const badge = sphere(root,.17,1.12,.16,.055,accent); parts.push(badge);
+  const leftArm = new THREE.Group(); leftArm.position.set(-.31,1.26,0);root.add(leftArm);
+  box(leftArm,0,-.22,0,.16,.48,.17,coat);
+  const rightArm = new THREE.Group(); rightArm.position.set(.31,1.26,0);root.add(rightArm);
+  box(rightArm,0,-.22,0,.16,.48,.17,coat);
+  const leftLeg = new THREE.Group();leftLeg.position.set(-.14,.72,0);root.add(leftLeg);
+  box(leftLeg,0,-.27,0,.19,.58,.22,dark);
+  const rightLeg = new THREE.Group();rightLeg.position.set(.14,.72,0);root.add(rightLeg);
+  box(rightLeg,0,-.27,0,.19,.58,.22,dark);
+  const bootMat=mat(0x0a1115);
+  box(leftLeg,0,-.55,.06,.2,.12,.32,bootMat);
+  box(rightLeg,0,-.55,.06,.2,.12,.32,bootMat);
+  root.userData.anim={leftArm,rightArm,leftLeg,rightLeg,torso,head};
+  root.userData.parts=parts;
+  return root;
+}
+function addGlow(position,color,radius) {
+  const light=new THREE.PointLight(color,1.2,5);light.position.copy(position);light.position.y=1.1;scene.add(light);
+  const orb=new THREE.Mesh(new THREE.SphereGeometry(radius,16,12),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.22}));
+  orb.position.copy(position);orb.position.y=.08;scene.add(orb);
+  return {light,orb};
+}
+function makeFloor(walls) {
+  floorGroup=new THREE.Group();wallGroup=new THREE.Group();scene.add(floorGroup,wallGroup);
+  const floorMat=mat(0x1a2829), tileMat=mat(0x263536), wallMat=mat(0x38464a), trimMat=mat(0x647174,.5,.3);
+  const wallSet=new Set(walls.map(([r,c])=>key(r,c)));
+  for(let r=0;r<SIZE;r++)for(let c=0;c<SIZE;c++){
+    const p=world([r,c]);
+    box(floorGroup,p.x,-.13,p.z,TILE-.035,.22,TILE-.035,wallSet.has(key(r,c))?floorMat:tileMat,false);
+    const line=new THREE.Mesh(new THREE.BoxGeometry(TILE-.08,.012,.012),mat(0x435354));
+    line.position.set(p.x,.001,p.z-TILE/2+.04);floorGroup.add(line);
+    if(wallSet.has(key(r,c))){
+      box(wallGroup,p.x,.78,p.z,TILE-.08,1.56,TILE-.08,wallMat);
+      box(wallGroup,p.x,1.59,p.z,TILE-.04,.08,TILE-.04,trimMat);
+      box(wallGroup,p.x,.24,p.z+TILE*.49,TILE-.16,.07,.06,mat(0x182326));
     }
-    this.add.rectangle(BOARD/2,BOARD/2,BOARD-8,BOARD-8).setStrokeStyle(3,0x090e10);
-    this.units.player=this.add.image(0,0,'player').setDisplaySize(57,57).setDepth(10);
-    this.units.guard=this.add.image(0,0,'guard').setDisplaySize(57,57).setDepth(9);
-    this.units.exit=this.add.image(0,0,'exit').setDisplaySize(60,60).setDepth(3);
-    this.units.loot=[];
-    this.flash=this.add.circle(0,0,34,0x66d6c2,.13).setDepth(2);
-    this.guardFlash=this.add.circle(0,0,34,0xf06464,.12).setDepth(2);
-    this.sync(state,true);
-    this.input.on('pointerdown',(pointer)=>{
-      if(busy||!state||state.ended)return;
-      const c=Math.floor((pointer.x-PAD)/CELL),r=Math.floor((pointer.y-PAD)/CELL);
-      if(r>=0&&r<SIZE&&c>=0&&c<SIZE) attemptMove(r,c);
-    });
-    this.tweens.add({targets:this.units.player,scale:1.04,duration:900,yoyo:true,repeat:-1,ease:'Sine.easeInOut'});
-    this.tweens.add({targets:this.flash,alpha:.05,scale:.8,duration:1100,yoyo:true,repeat:-1});
-    this.tweens.add({targets:this.guardFlash,alpha:.04,scale:.8,duration:1000,yoyo:true,repeat:-1});
-    this.input.keyboard.on('keydown',e=>handleKey(e));
   }
-  drawCellOverlay(p,color,alpha){
-    const ring=this.add.circle(p.x,p.y,30,color,alpha).setDepth(1);
-    this.tweens.add({targets:ring,alpha:0,scale:1.5,duration:550,onComplete:()=>ring.destroy()});
-  }
-  sync(next,instant=false){
-    if(!next)return;
-    const pp=point(next.thief),gp=point(next.guard),ep=point(next.exit);
-    this.units.exit.setPosition(ep.x,ep.y);
-    if(instant){this.units.player.setPosition(pp.x,pp.y);this.units.guard.setPosition(gp.x,gp.y);}
-    else{
-      this.tweens.add({targets:this.units.player,x:pp.x,y:pp.y,duration:180,ease:'Sine.easeInOut'});
-      this.tweens.add({targets:this.units.guard,x:gp.x,y:gp.y,duration:250,ease:'Sine.easeInOut',delay:150});
-      this.drawCellOverlay(pp,0x6ad5c3,.22);
+  // Perimeter pillars and overhead industrial lighting.
+  for(let i=0;i<SIZE;i++){
+    const x=(i-3)*TILE;
+    for(const z of [-HALF-TILE/2,HALF+TILE/2]){
+      box(wallGroup,x,.9,z,.14,1.8,.14,trimMat);
     }
-    this.flash.setPosition(pp.x,pp.y);this.guardFlash.setPosition(gp.x,gp.y);
-    this.units.loot.forEach(x=>x.destroy());this.units.loot=[];
-    next.loot.forEach(([r,c])=>{const p=point([r,c]);const glow=this.add.circle(p.x,p.y,27,0xe9b95e,.1).setDepth(2);const sprite=this.add.image(p.x,p.y,'loot').setDisplaySize(55,55).setDepth(5);this.units.loot.push(glow,sprite);});
-    this.children.bringToTop(this.units.player);this.children.bringToTop(this.units.guard);
   }
+  for(const [r,c] of [[1,3],[3,5],[5,2]]){
+    const p=world([r,c]);
+    const lamp=box(scene,p.x,2.65,p.z,.38,.06,.38,mat(0x9fc9bb,.3,.1));
+    const light=new THREE.PointLight(0x9ad8c6,1.05,5);light.position.set(p.x,2.5,p.z);scene.add(light);
+  }
+}
+function makeExit(pos){
+  const p=world(pos), group=new THREE.Group();group.position.copy(p);scene.add(group);
+  const green=mat(0x3b9d76,.32,.2), dark=mat(0x102b25);
+  box(group,0,.82,0,.92,1.65,.18,green);
+  box(group,0,.82,.105,.7,1.42,.04,dark);
+  const portal=new THREE.Mesh(new THREE.PlaneGeometry(.62,1.25),new THREE.MeshBasicMaterial({color:0x70efb5,transparent:true,opacity:.42,side:THREE.DoubleSide}));
+  portal.position.set(0,.82,.14);group.add(portal);
+  const light=new THREE.PointLight(0x55e9a1,2.2,4);light.position.set(0,1.2,.5);group.add(light);
+  group.userData.portal=portal;return group;
+}
+function clearLoot(){lootMeshes.forEach(o=>scene.remove(o));lootMeshes=[];}
+function makeLoot(items){
+  clearLoot();
+  for(const pos of items){
+    const p=world(pos),g=new THREE.Group();g.position.set(p.x,.28,p.z);scene.add(g);
+    const gold=mat(0xe8b85e,.28,.55), dark=mat(0x80551f,.45,.35);
+    box(g,0,.16,0,.62,.36,.48,dark);
+    box(g,0,.38,0,.58,.16,.45,gold);
+    box(g,0,.39,.245,.13,.17,.025,mat(0xffe9a2,.25,.6));
+    const glow=new THREE.PointLight(0xe7b65b,1.1,2.5);glow.position.y=.5;g.add(glow);
+    g.userData.baseY=.28;g.userData.phase=Math.random()*Math.PI*2;lootMeshes.push(g);
+  }
+}
+function setCharacterPosition(character,pos,instant=false){
+  const p=world(pos);
+  if(instant){character.position.set(p.x,0,p.z);return;}
+  const from=character.position.clone(),to=new THREE.Vector3(p.x,0,p.z),duration=360,start=performance.now();
+  character.userData.moving=true;
+  const tick=(now)=>{
+    const t=Math.min(1,(now-start)/duration),e=t*t*(3-2*t);
+    character.position.lerpVectors(from,to,e);
+    character.position.y=Math.sin(t*Math.PI)*.12;
+    if(t<1)requestAnimationFrame(tick);else{character.position.copy(to);character.userData.moving=false;}
+  };requestAnimationFrame(tick);
+}
+function updateCamera(){
+  const focus=player?player.position:new THREE.Vector3();
+  const target=new THREE.Vector3(focus.x,0,focus.z);
+  const elevation=8.8;
+  const desired=new THREE.Vector3(target.x+Math.sin(cameraAngle)*cameraRadius,elevation,target.z+Math.cos(cameraAngle)*cameraRadius);
+  camera.position.lerp(desired,.055);
+  camera.lookAt(target.x,0.45,target.z);
+}
+function init3D(){
+  const mount=$('#gameCanvas');mount.innerHTML='';
+  scene=new THREE.Scene();scene.background=new THREE.Color(0x0b1317);scene.fog=new THREE.Fog(0x0b1317,15,29);
+  camera=new THREE.PerspectiveCamera(48,1,.1,100);
+  renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+  renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+  renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;
+  mount.appendChild(renderer.domElement);
+  clock=new THREE.Clock();
+  scene.add(new THREE.HemisphereLight(0x9cb8c4,0x18201e,1.45));
+  const keyLight=new THREE.DirectionalLight(0xffdfb2,2.5);keyLight.position.set(-5,12,7);keyLight.castShadow=true;keyLight.shadow.mapSize.set(1024,1024);keyLight.shadow.camera.left=-9;keyLight.shadow.camera.right=9;keyLight.shadow.camera.top=9;keyLight.shadow.camera.bottom=-9;scene.add(keyLight);
+  makeFloor(state.walls);
+  player=createCharacter(false);guard=createCharacter(true);scene.add(player,guard);
+  playerRig=player.userData.anim;guardRig=guard.userData.anim;
+  exitMesh=makeExit(state.exit);makeLoot(state.loot);
+  const p=world(state.thief),g=world(state.guard);player.position.set(p.x,0,p.z);guard.position.set(g.x,0,g.z);
+  addGlow(p,0x65d9c1,.22);addGlow(g,0xef6868,.22);
+  let dragging=false,lastX=0;
+  renderer.domElement.addEventListener('pointerdown',e=>{dragging=true;lastX=e.clientX;renderer.domElement.setPointerCapture(e.pointerId);});
+  renderer.domElement.addEventListener('pointermove',e=>{if(dragging){cameraAngle-=(e.clientX-lastX)*.008;lastX=e.clientX;}});
+  renderer.domElement.addEventListener('pointerup',()=>dragging=false);
+  renderer.domElement.addEventListener('pointercancel',()=>dragging=false);
+  renderer.domElement.addEventListener('wheel',e=>{cameraRadius=Math.max(9,Math.min(18,cameraRadius+e.deltaY*.008));});
+  renderer.domElement.addEventListener('click',e=>{
+    if(busy||!state||state.ended)return;
+    const rect=renderer.domElement.getBoundingClientRect(),mouse=new THREE.Vector2((e.clientX-rect.left)/rect.width*2-1,-((e.clientY-rect.top)/rect.height)*2+1);
+    const ray=new THREE.Raycaster();ray.setFromCamera(mouse,camera);
+    const plane=new THREE.Plane(new THREE.Vector3(0,1,0),0),hit=new THREE.Vector3();
+    if(ray.ray.intersectPlane(plane,hit)){const c=Math.round(hit.x/TILE+3),r=Math.round(hit.z/TILE+3);if(r>=0&&r<SIZE&&c>=0&&c<SIZE)attemptMove(r,c);}
+  });
+  resize3D();window.addEventListener('resize',resize3D);
+  if(!game){game=true;animate3D();}
+}
+function resize3D(){
+  if(!renderer)return;const w=$('#gameCanvas').clientWidth,h=$('#gameCanvas').clientHeight||Math.round(w*.78);
+  renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();
+}
+function animate3D(){
+  requestAnimationFrame(animate3D);if(!renderer)return;
+  const t=clock.getElapsedTime();
+  [playerRig,guardRig].forEach((rig,i)=>{
+    const active=(i===0?player:guard)?.userData.moving;
+    const swing=active?Math.sin(t*13):Math.sin(t*2)*.035;
+    rig.leftLeg.rotation.x=swing;rig.rightLeg.rotation.x=-swing;
+    rig.leftArm.rotation.x=-swing*.7;rig.rightArm.rotation.x=swing*.7;
+    rig.torso.position.y=1.02+(active?Math.abs(Math.sin(t*13))*.045:Math.sin(t*2)*.018);
+  });
+  lootMeshes.forEach(o=>{o.position.y=o.userData.baseY+Math.sin(t*2.2+o.userData.phase)*.09;o.rotation.y+=.008;});
+  if(exitMesh)exitMesh.userData.portal.material.opacity=.28+Math.sin(t*2.4)*.12;
+  updateCamera();renderer.render(scene,camera);
+}
+function sync3D(next,instant=false){
+  if(!scene)return;
+  setCharacterPosition(player,next.thief,instant);setCharacterPosition(guard,next.guard,instant);
+  makeLoot(next.loot);
 }
 function handleKey(e){
   const map={ArrowUp:[-1,0],w:[-1,0],ArrowDown:[1,0],s:[1,0],ArrowLeft:[0,-1],a:[0,-1],ArrowRight:[0,1],d:[0,1]};
@@ -139,52 +206,33 @@ function updateHud(){
   $('#objectiveText').textContent=state.collected===3?'All valuables secured — reach the marked exit':'Secure '+(3-state.collected)+' remaining valuables';
   const chasing=state.guard_mode==='CHASE';
   $('#guardMode').textContent=chasing?'ACTIVE PURSUIT':'PATROL ROUTINE';
-  $('#guardText').textContent=chasing?'Target acquired. Tactical interception engaged.':'Guard is following a fixed patrol route.';
-  $('#guardAvatar').textContent=chasing?'!':'◉';
-  $('#guardAvatar').classList.toggle('danger',chasing);
+  $('#guardText').textContent=chasing?'Target acquired. Tactical interception engaged.':'Guard is sweeping the facility.';
+  $('#guardAvatar').textContent=chasing?'!':'◉';$('#guardAvatar').classList.toggle('danger',chasing);
   $('#aiMode').textContent=chasing?'CHASE':'PATROL';
   $('#alertFill').style.width=chasing?'100%':(state.alert?'55%':'18%');
-  $('#alertLabel').textContent=chasing?'CRITICAL':state.alert?'ELEVATED':'LOW';
-  $('#alertLabel').className=chasing?'critical':'';
-  const m=state.metrics||{};
-  $('#nodes').textContent=m.evaluated_nodes||0;
-  $('#pruned').textContent=m.pruned_branches||0;
-  $('#skipped').textContent=m.pruned_nodes||0;
+  $('#alertLabel').textContent=chasing?'CRITICAL':state.alert?'ELEVATED':'LOW';$('#alertLabel').className=chasing?'critical':'';
+  const m=state.metrics||{};$('#nodes').textContent=m.evaluated_nodes||0;$('#pruned').textContent=m.pruned_branches||0;$('#skipped').textContent=m.pruned_nodes||0;
 }
 async function attemptMove(r,c){
-  if(busy||!state||state.ended)return;
-  busy=true;
+  if(busy||!state||state.ended)return;busy=true;
   try{
-    const data=await post('/api/move',{game_id:state.game_id,row:r,col:c});
-    state=data.state;
-    if(scene)scene.sync(state,false);
-    updateHud();
-    showToast(data.event);
-    if(state.ended)setTimeout(finish,450);
-  }catch(error){showToast(error.message);}
-  finally{busy=false;}
+    const data=await post('/api/move',{game_id:state.game_id,row:r,col:c});state=data.state;
+    sync3D(state,false);updateHud();showToast(data.event);if(state.ended)setTimeout(finish,550);
+  }catch(error){showToast(error.message);}finally{busy=false;}
 }
 async function start(){
   try{
-    state=await post('/api/new-game');
-    $('#welcome').classList.add('hidden');$('#results').classList.add('hidden');$('#game').classList.remove('hidden');
-    updateHud();
-    if(!game){
-      scene=new HeistScene();
-      game=new Phaser.Game({type:Phaser.AUTO,parent:'gameCanvas',width:BOARD,height:BOARD,backgroundColor:'#11191b',render:{antialias:true,pixelArt:false,roundPixels:true},scale:{mode:Phaser.Scale.FIT,autoCenter:Phaser.Scale.CENTER_BOTH},scene:[scene]});
-    }else if(scene)scene.sync(state,true);
+    state=await post('/api/new-game');$('#welcome').classList.add('hidden');$('#results').classList.add('hidden');$('#game').classList.remove('hidden');
+    updateHud();if(!game)init3D();else sync3D(state,true);
     $('#eventLog').textContent='You are inside. Watch the patrol and move carefully.';
   }catch(error){showToast(error.message);}
 }
 function finish(){
   $('#game').classList.add('hidden');$('#results').classList.remove('hidden');
-  $('#resultTitle').textContent=state.won?'CLEAN GETAWAY':'BUSTED';
-  $('#resultMark').textContent=state.won?'✓':'×';
-  $('#resultMark').classList.toggle('failed',!state.won);
+  $('#resultTitle').textContent=state.won?'CLEAN GETAWAY':'BUSTED';$('#resultMark').textContent=state.won?'✓':'×';$('#resultMark').classList.toggle('failed',!state.won);
   $('#resultText').textContent=state.won?'Three valuables secured. No witnesses. You disappeared into the night.':'Security intercepted the operation. Review the patrol and plan a smarter route.';
   $('#finalTurns').textContent=state.turn;$('#finalLoot').textContent=state.collected+' / 3';$('#finalMode').textContent=state.guard_mode;
 }
-$('#startBtn').addEventListener('click',start);
-$('#againBtn').addEventListener('click',start);
-$('#restartBtn').addEventListener('click',start);
+$('#startBtn').addEventListener('click',start);$('#againBtn').addEventListener('click',start);$('#restartBtn').addEventListener('click',start);
 $('#soundBtn').addEventListener('click',()=>{soundOn=!soundOn;$('#soundBtn').classList.toggle('selected',soundOn);showToast(soundOn?'Sound cues enabled soon':'Sound cues off');});
+document.addEventListener('keydown',handleKey);
