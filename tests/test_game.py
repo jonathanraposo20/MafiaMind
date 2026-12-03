@@ -83,3 +83,14 @@ def test_game_cannot_be_moved_after_it_ends():
     GAMES[game["game_id"]]["ended"] = True
     result = client.post("/api/move", json={"game_id": game["game_id"], "row": 0, "col": 1})
     assert result.status_code == 400
+
+
+def test_minimax_guard_can_capture_an_adjacent_thief():
+    thief = (3, 3)
+    guard = (3, 4)
+    value, move, metrics = minimax_guard(
+        thief, guard, [], EXIT, depth=1, maximizing=False,
+    )
+    assert move == thief
+    assert value == -1000
+    assert metrics["evaluated_nodes"] > 1
