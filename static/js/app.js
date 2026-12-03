@@ -34,29 +34,28 @@ function cylinder(parent,x,y,z,rt,rb,h,material,segments=16) {
 }
 function createCharacter(isGuard=false) {
   const root = new THREE.Group();
-  const parts = [];
-  const coat = mat(isGuard?0x702f3a:0x243e49);
-  const dark = mat(isGuard?0x24252c:0x101a20);
-  const skin = mat(0xc99f7c);
-  const accent = mat(isGuard?0xe45b60:0x69d9c2, .35, .15);
-  const torso = box(root,0,1.02,0,.48,.62,.28,coat); parts.push(torso);
-  const head = sphere(root,0,1.52,0,.22,skin); parts.push(head);
-  const hood = sphere(root,0,1.62,-.035,.235,dark); hood.scale.set(1,.7,1); parts.push(hood);
-  const face = box(root,0,1.49,.19,.27,.12,.035,dark); parts.push(face);
-  const badge = sphere(root,.17,1.12,.16,.055,accent); parts.push(badge);
-  const leftArm = new THREE.Group(); leftArm.position.set(-.31,1.26,0);root.add(leftArm);
-  box(leftArm,0,-.22,0,.16,.48,.17,coat);
-  const rightArm = new THREE.Group(); rightArm.position.set(.31,1.26,0);root.add(rightArm);
-  box(rightArm,0,-.22,0,.16,.48,.17,coat);
-  const leftLeg = new THREE.Group();leftLeg.position.set(-.14,.72,0);root.add(leftLeg);
-  box(leftLeg,0,-.27,0,.19,.58,.22,dark);
-  const rightLeg = new THREE.Group();rightLeg.position.set(.14,.72,0);root.add(rightLeg);
-  box(rightLeg,0,-.27,0,.19,.58,.22,dark);
-  const bootMat=mat(0x0a1115);
-  box(leftLeg,0,-.55,.06,.2,.12,.32,bootMat);
-  box(rightLeg,0,-.55,.06,.2,.12,.32,bootMat);
-  root.userData.anim={leftArm,rightArm,leftLeg,rightLeg,torso,head};
-  root.userData.parts=parts;
+  const coat = mat(isGuard?0x8b303c:0x246b68,.42,.12);
+  const trim = mat(isGuard?0xf26a70:0x7cf0d7,.28,.25);
+  const dark = mat(isGuard?0x252831:0x102027);
+  const skin = mat(0xd5ad8c);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(.39,.43,.12,32),dark);
+  base.position.y=.08;base.castShadow=true;root.add(base);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(.38,.035,8,36),trim);
+  ring.rotation.x=Math.PI/2;ring.position.y=.16;root.add(ring);
+  const body = new THREE.Mesh(new THREE.SphereGeometry(.28,20,14),coat);
+  body.scale.set(1,.48,1.2);body.position.set(0,.27,.03);body.castShadow=true;root.add(body);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(.19,20,14),skin);
+  head.position.set(0,.34,-.27);head.castShadow=true;root.add(head);
+  const hood = new THREE.Mesh(new THREE.SphereGeometry(.22,20,14),dark);
+  hood.scale.set(1,.48,1);hood.position.set(0,.29,-.29);root.add(hood);
+  const face = new THREE.Mesh(new THREE.SphereGeometry(.105,16,12),skin);
+  face.scale.set(1,.55,.75);face.position.set(0,.37,-.405);root.add(face);
+  const badge = new THREE.Mesh(new THREE.SphereGeometry(.065,12,10),trim);
+  badge.position.set(.18,.39,.08);root.add(badge);
+  const armL=new THREE.Mesh(new THREE.CapsuleGeometry(.065,.25,4,8),coat);
+  armL.rotation.z=Math.PI/2;armL.position.set(-.28,.22,.02);root.add(armL);
+  const armR=armL.clone();armR.position.x=.28;root.add(armR);
+  root.userData.anim={body,head,armL,armR};
   return root;
 }
 function addGlow(position,color,radius) {
@@ -129,17 +128,16 @@ function setCharacterPosition(character,pos,instant=false){
   };requestAnimationFrame(tick);
 }
 function updateCamera(){
-  const focus=player?player.position:new THREE.Vector3();
-  const target=new THREE.Vector3(focus.x,0,focus.z);
-  const elevation=8.8;
-  const desired=new THREE.Vector3(target.x+Math.sin(cameraAngle)*cameraRadius,elevation,target.z+Math.cos(cameraAngle)*cameraRadius);
-  camera.position.lerp(desired,.055);
-  camera.lookAt(target.x,0.45,target.z);
+  // Fixed, true overhead tactical camera: the entire facility stays visible.
+  camera.position.set(0,22,0.001);
+  camera.up.set(0,0,-1);
+  camera.lookAt(0,0,0);
 }
+
 function init3D(){
   const mount=$('#gameCanvas');mount.innerHTML='';
   scene=new THREE.Scene();scene.background=new THREE.Color(0x0b1317);scene.fog=new THREE.Fog(0x0b1317,15,29);
-  camera=new THREE.PerspectiveCamera(48,1,.1,100);
+  camera=new THREE.OrthographicCamera(-7.9,7.9,7.9,-7.9,.1,80);
   renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});
   renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
@@ -177,12 +175,14 @@ function resize3D(){
 function animate3D(){
   requestAnimationFrame(animate3D);if(!renderer)return;
   const t=clock.getElapsedTime();
-  [playerRig,guardRig].forEach((rig,i)=>{
-    const active=(i===0?player:guard)?.userData.moving;
-    const swing=active?Math.sin(t*13):Math.sin(t*2)*.035;
-    rig.leftLeg.rotation.x=swing;rig.rightLeg.rotation.x=-swing;
-    rig.leftArm.rotation.x=-swing*.7;rig.rightArm.rotation.x=swing*.7;
-    rig.torso.position.y=1.02+(active?Math.abs(Math.sin(t*13))*.045:Math.sin(t*2)*.018);
+  [player,guard].forEach((character,i)=>{
+    if(!character)return;
+    const moving=character.userData.moving;
+    const swing=moving?Math.sin(t*13):Math.sin(t*2)*.025;
+    character.rotation.y=moving?Math.sin(t*7)*.08:0;
+    character.userData.anim.body.position.y=.27+Math.abs(swing)*.35;
+    character.userData.anim.armL.rotation.z=swing*.25;
+    character.userData.anim.armR.rotation.z=-swing*.25;
   });
   lootMeshes.forEach(o=>{o.position.y=o.userData.baseY+Math.sin(t*2.2+o.userData.phase)*.09;o.rotation.y+=.008;});
   if(exitMesh)exitMesh.userData.portal.material.opacity=.28+Math.sin(t*2.4)*.12;
