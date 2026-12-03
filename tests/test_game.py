@@ -127,7 +127,7 @@ def test_patrol_selects_distant_targets_and_roams_beyond_starting_corridor():
 
 
 def test_flashlight_beam_faces_forward_and_widens():
-    cells = flashlight_cells((3, 3), (0, 1))
+    cells = flashlight_cells((3, 3), (0, 1), walls=())
     assert (3, 4) in cells
     assert (2, 5) in cells and (4, 5) in cells
     assert (3, 2) not in cells
