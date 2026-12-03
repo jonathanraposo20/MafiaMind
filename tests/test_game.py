@@ -137,3 +137,24 @@ def test_flashlight_beam_faces_forward_and_widens():
 
 def test_flashlight_is_blocked_by_walls():
     assert (1, 4) not in flashlight_cells((1, 3), (0, 1))
+
+
+def test_flashlight_detection_emits_one_turn_spotted_event():
+    from app import GAMES, guard_turn
+
+    client = app.test_client()
+    game = client.post("/api/new-game").get_json()
+    internal = GAMES[game["game_id"]]
+    internal["thief"] = (5, 6)
+    internal["guard"] = (6, 6)
+    internal["guard_facing"] = (-1, 0)
+    internal["alert"] = False
+    internal["spotted"] = False
+
+    guard_turn(internal)
+    assert internal["spotted"] is True
+    assert internal["alert"] is True
+    assert public_state(internal)["spotted"] is True
+
+    internal["spotted"] = False
+    assert public_state(internal)["spotted"] is False
