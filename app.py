@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import random
+from collections import deque
 import uuid
 from typing import Any
 
@@ -14,7 +15,6 @@ START = (0, 0)
 GUARD_START = (6, 6)
 EXIT = (6, 0)
 LOOT_SPAWNS = [(0, 5), (3, 4), (5, 1), (2, 6), (4, 5)]
-PATROL = [(6, 6), (6, 5), (6, 4), (5, 4), (4, 4), (4, 5), (4, 6), (5, 6)]
 MOVES = [(0, 1), (1, 0), (0, -1), (-1, 0)]
 GAMES: dict[str, dict[str, Any]] = {}
 
@@ -54,7 +54,7 @@ def new_game():
     return {
         "id": str(uuid.uuid4()), "thief": START, "guard": GUARD_START,
         "loot": loot, "collected": [], "exit": EXIT, "turn": 0,
-        "alert": False, "guard_mode": "PATROL", "patrol_index": 0,
+        "alert": False, "guard_mode": "PATROL", "patrol_visits": {GUARD_START: 1},
         "ended": False, "won": False, "last_ai": None,
         "metrics": {"evaluated_nodes": 0, "pruned_branches": 0, "pruned_nodes": 0},
     }
@@ -117,6 +117,41 @@ def minimax_guard(thief, guard, loot, exit_pos, depth=3, alpha=float("-inf"), be
     return best, choice, metrics
 
 
+
+def patrol_guard(g):
+    """Explore the full walkable map, preferring less-visited distant tiles."""
+    start = g["guard"]
+    visits = g.setdefault("patrol_visits", {start: 1})
+    queue = deque([(start, None, 0)])
+    seen = {start}
+    reachable = []
+
+    while queue:
+        position, first_step, steps = queue.popleft()
+        if position != start:
+            reachable.append((position, first_step, steps))
+        for nxt in neighbors(position):
+            if nxt not in seen:
+                seen.add(nxt)
+                queue.append((nxt, nxt if first_step is None else first_step, steps + 1))
+
+    if not reachable:
+        return start
+
+    least_visited = min(visits.get(position, 0) for position, _, _ in reachable)
+    candidates = [
+        item for item in reachable
+        if visits.get(item[0], 0) == least_visited
+    ]
+    # Break ties by exploring farther into the facility, then choose randomly
+    # among equally good routes so patrols do not look mechanical.
+    farthest = max(item[2] for item in candidates)
+    candidates = [item for item in candidates if item[2] == farthest]
+    destination, next_step, _ = random.choice(candidates)
+    visits[next_step] = visits.get(next_step, 0) + 1
+    return next_step
+
+
 def guard_turn(g):
     if line_of_sight(g["thief"], g["guard"]):
         g["alert"] = True
@@ -134,12 +169,8 @@ def guard_turn(g):
         g["guard"] = move
     else:
         g["guard_mode"] = "PATROL"
-        g["patrol_index"] = (g["patrol_index"] + 1) % len(PATROL)
-        target = PATROL[g["patrol_index"]]
-        options = neighbors(g["guard"])
-        if options:
-            g["guard"] = min(options, key=lambda p: distance(p, target))
-        g["last_ai"] = {"mode": "PATROL", "decision": "Follow security route", "evaluated_nodes": 0, "pruned_branches": 0, "pruned_nodes": 0}
+        g["guard"] = patrol_guard(g)
+        g["last_ai"] = {"mode": "PATROL", "decision": "Dynamic facility sweep", "evaluated_nodes": 0, "pruned_branches": 0, "pruned_nodes": 0}
 
 
 @app.get("/")
