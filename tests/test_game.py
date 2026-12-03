@@ -158,3 +158,38 @@ def test_flashlight_detection_emits_one_turn_spotted_event():
 
     internal["spotted"] = False
     assert public_state(internal)["spotted"] is False
+
+
+
+def test_flashlight_alert_retriggers_only_after_losing_and_regaining_sight():
+    from app import update_flashlight_detection
+
+    game = new_game()
+    game["guard"] = (3, 3)
+    game["guard_facing"] = (0, 1)
+    game["thief"] = (3, 4)
+    game["alert"] = False
+    game["spotted"] = False
+    game["flashlight_seen"] = False
+
+    # Initial sighting fires the alert.
+    assert update_flashlight_detection(game) is True
+    assert game["spotted"] is True
+    assert game["alert"] is True
+
+    # Still in the beam: no second alert.
+    game["spotted"] = False
+    assert update_flashlight_detection(game) is True
+    assert game["spotted"] is False
+
+    # Escape the beam: re-arm the sighting trigger, but keep chase active.
+    game["thief"] = (3, 2)
+    assert update_flashlight_detection(game) is False
+    assert game["flashlight_seen"] is False
+    assert game["alert"] is True
+    assert game["guard_mode"] == "CHASE"
+
+    # Re-enter the beam: trigger a fresh alert.
+    game["thief"] = (3, 4)
+    assert update_flashlight_detection(game) is True
+    assert game["spotted"] is True
