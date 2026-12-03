@@ -4,7 +4,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parents[1]))
 
 from app import (
-    EXIT, GUARD_START, SIZE, WALLS, app, line_of_sight, minimax_guard,
+    EXIT, GUARD_START, SIZE, WALLS, app, flashlight_cells, flashlight_detects, line_of_sight, minimax_guard,
     neighbors, new_game, patrol_guard, public_state,
 )
 
@@ -124,3 +124,16 @@ def test_patrol_selects_distant_targets_and_roams_beyond_starting_corridor():
     assert any(c <= 2 for _, c in visited)
     assert len(visited) >= 12
     assert not (visited & WALLS)
+
+
+def test_flashlight_beam_faces_forward_and_widens():
+    cells = flashlight_cells((3, 3), (0, 1))
+    assert (3, 4) in cells
+    assert (2, 5) in cells and (4, 5) in cells
+    assert (3, 2) not in cells
+    assert flashlight_detects((3, 4), (3, 3), (0, 1))
+    assert not flashlight_detects((3, 2), (3, 3), (0, 1))
+
+
+def test_flashlight_is_blocked_by_walls():
+    assert (1, 4) not in flashlight_cells((1, 3), (0, 1))
