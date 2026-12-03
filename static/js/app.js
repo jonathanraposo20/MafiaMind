@@ -1,11 +1,12 @@
 const $ = (s) => document.querySelector(s);
+const API_BASE = (window.MAFIAMIND_API_BASE_URL || '').replace(/\/$/, '');
 let state = null, busy = false, scene = null, game = null, soundOn = false;
 const CELL = 76, PAD = 18, SIZE = 7, BOARD = CELL * SIZE + PAD * 2;
 const key = (r,c) => r + ',' + c;
 const point = ([r,c]) => ({ x: PAD + c * CELL + CELL/2, y: PAD + r * CELL + CELL/2 });
 
 async function post(url, body = {}) {
-  const response = await fetch(url, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
+  const response = await fetch(API_BASE + url, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || 'Request failed');
   return data;
