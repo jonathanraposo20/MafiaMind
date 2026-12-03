@@ -123,17 +123,18 @@ class HeistScene extends Phaser.Scene {
   drawFlashlight(next,gp){
     this.guardBeam.clear();
     if(!next.flashlight_cells||!next.guard_facing)return;
-    // A soft triangular flashlight cone; wall sprites sit above it and visibly occlude it.
-    const angle=Math.atan2(next.guard_facing[1],-next.guard_facing[0]);
-    this.guardBeam.setPosition(gp.x,gp.y).setRotation(angle);
+    const [dr,dc]=next.guard_facing;
+    const fx=dc,fy=dr,sideX=-fy,sideY=fx;
+    const farX=gp.x+fx*CELL*3,farY=gp.y+fy*CELL*3;
+    const spread=CELL*1.35;
     this.guardBeam.fillStyle(0xffe49a,.18);
     this.guardBeam.fillPoints([
-      new Phaser.Geom.Point(0,-18),
-      new Phaser.Geom.Point(-35,-CELL*3),
-      new Phaser.Geom.Point(35,-CELL*3)
+      new Phaser.Geom.Point(gp.x,gp.y),
+      new Phaser.Geom.Point(farX+sideX*spread,farY+sideY*spread),
+      new Phaser.Geom.Point(farX-sideX*spread,farY-sideY*spread)
     ],true);
-    // Light only the tiles the backend confirms are visible around walls.
-    this.guardBeam.fillStyle(0xffe49a,.09);
+    // Highlight only cells the backend confirms are visible; walls occlude the cone.
+    this.guardBeam.fillStyle(0xffe49a,.10);
     next.flashlight_cells.forEach(([r,c])=>{
       const p=point([r,c]);
       this.guardBeam.fillRoundedRect(p.x-CELL*.31,p.y-CELL*.31,CELL*.62,CELL*.62,8);
