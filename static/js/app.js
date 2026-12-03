@@ -144,6 +144,19 @@ class HeistScene extends Phaser.Scene {
     const ring=this.add.circle(p.x,p.y,30,color,alpha).setDepth(1);
     this.tweens.add({targets:ring,alpha:0,scale:1.5,duration:550,onComplete:()=>ring.destroy()});
   }
+  playSpottedAlert(gp){
+    const alert=this.add.text(gp.x+23,gp.y-43,'!',{
+      fontFamily:'Barlow Condensed, sans-serif',fontSize:'48px',fontStyle:'900',
+      color:'#ff5d5d',stroke:'#241014',strokeThickness:7,
+      shadow:{offsetX:0,offsetY:3,color:'#000000',blur:8,fill:true}
+    }).setOrigin(.5,.8).setDepth(30).setScale(.15).setAlpha(0);
+    const pulse=this.add.circle(gp.x,gp.y,31,0xef5555,0).setStrokeStyle(4,0xff6969,.95).setDepth(19);
+    this.tweens.add({targets:alert,scale:1,alpha:1,y:gp.y-66,duration:210,ease:'Back.easeOut',onComplete:()=>{
+      this.tweens.add({targets:alert,y:gp.y-78,alpha:0,scale:.86,delay:520,duration:330,ease:'Sine.easeIn',onComplete:()=>alert.destroy()});
+    }});
+    this.tweens.add({targets:pulse,scale:1.75,alpha:0,duration:520,ease:'Cubic.easeOut',onComplete:()=>pulse.destroy()});
+    this.cameras.main.shake(110,.0025);
+  }
   sync(next,instant=false){
     if(!next)return;
     const pp=point(next.thief),gp=point(next.guard),ep=point(next.exit);
@@ -160,6 +173,7 @@ class HeistScene extends Phaser.Scene {
     this.units.loot.forEach(x=>x.destroy());this.units.loot=[];
     next.loot.forEach(([r,c])=>{const p=point([r,c]);const glow=this.add.circle(p.x,p.y,27,0xe9b95e,.1).setDepth(2);const sprite=this.add.image(p.x,p.y,'loot').setDisplaySize(55,55).setDepth(5);this.units.loot.push(glow,sprite);});
     this.children.bringToTop(this.units.player);this.children.bringToTop(this.units.guard);
+    if(next.spotted)this.playSpottedAlert(gp);
   }
 }
 function handleKey(e){
