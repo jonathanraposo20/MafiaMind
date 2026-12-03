@@ -84,7 +84,7 @@ def new_game():
     return {
         "id": str(uuid.uuid4()), "thief": START, "guard": GUARD_START,
         "loot": loot, "collected": [], "exit": EXIT, "turn": 0,
-        "alert": False, "spotted": False, "guard_mode": "PATROL", "guard_facing": (-1, 0),
+        "alert": False, "spotted": False, "flashlight_seen": False, "guard_mode": "PATROL", "guard_facing": (-1, 0),
         "patrol_visits": {GUARD_START: 1}, "patrol_target": None,
         "ended": False, "won": False, "last_ai": None,
         "metrics": {"evaluated_nodes": 0, "pruned_branches": 0, "pruned_nodes": 0},
@@ -192,11 +192,22 @@ def patrol_guard(g):
     return next_step
 
 
-def guard_turn(g):
-    if flashlight_detects(g["thief"], g["guard"], g.get("guard_facing", (-1, 0))):
-        if not g["alert"]:
-            g["spotted"] = True
+def update_flashlight_detection(g):
+    """Register only a new sighting edge; re-arm after the thief leaves the beam."""
+    detected = flashlight_detects(
+        g["thief"], g["guard"], g.get("guard_facing", (-1, 0))
+    )
+    if detected and not g.get("flashlight_seen", False):
+        g["spotted"] = True
+    g["flashlight_seen"] = detected
+    if detected:
         g["alert"] = True
+        g["guard_mode"] = "CHASE"
+    return detected
+
+
+def guard_turn(g):
+    update_flashlight_detection(g)
     if g["alert"]:
         g["guard_mode"] = "CHASE"
         _, move, metrics = minimax_guard(
@@ -213,6 +224,7 @@ def guard_turn(g):
         delta = (move[0] - old_guard[0], move[1] - old_guard[1])
         if delta != (0, 0):
             g["guard_facing"] = delta
+        update_flashlight_detection(g)
     else:
         g["guard_mode"] = "PATROL"
         old_guard = g["guard"]
@@ -220,6 +232,7 @@ def guard_turn(g):
         delta = (g["guard"][0] - old_guard[0], g["guard"][1] - old_guard[1])
         if delta != (0, 0):
             g["guard_facing"] = delta
+        update_flashlight_detection(g)
         g["last_ai"] = {"mode": "PATROL", "decision": "Dynamic facility sweep", "evaluated_nodes": 0, "pruned_branches": 0, "pruned_nodes": 0}
 
 
@@ -272,11 +285,7 @@ def api_move():
             g["ended"] = True
             g["won"] = False
             event = "Caught! The guard intercepted you."
-        elif flashlight_detects(g["thief"], g["guard"], g.get("guard_facing", (-1, 0))):
-            if not g["alert"]:
-                g["spotted"] = True
-            g["alert"] = True
-            g["guard_mode"] = "CHASE"
+        elif g["spotted"]:
             event = "Security spotted you! The guard is now hunting you."
         elif len(g["collected"]) == 3 and g["thief"] == g["exit"]:
             g["ended"] = True
