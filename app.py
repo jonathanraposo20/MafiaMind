@@ -49,12 +49,43 @@ def line_of_sight(a, b):
     return False
 
 
+def flashlight_cells(guard, facing, walls=WALLS):
+    """Return visible tiles in a short, widening forward flashlight beam."""
+    dr, dc = facing
+    side = (-dc, dr)
+    cells = []
+    for forward in range(1, 4):
+        half_width = (forward - 1) // 2
+        for lateral in range(-half_width, half_width + 1):
+            target = (guard[0] + dr * forward + side[0] * lateral,
+                      guard[1] + dc * forward + side[1] * lateral)
+            if not inside(target) or target in walls:
+                continue
+            # A wall anywhere along the direct grid ray blocks this tile.
+            steps = max(abs(target[0] - guard[0]), abs(target[1] - guard[1]))
+            blocked = False
+            for step in range(1, steps):
+                rr = round(guard[0] + (target[0] - guard[0]) * step / steps)
+                cc = round(guard[1] + (target[1] - guard[1]) * step / steps)
+                if (rr, cc) in walls:
+                    blocked = True
+                    break
+            if not blocked:
+                cells.append(target)
+    return cells
+
+
+def flashlight_detects(thief, guard, facing):
+    return thief in flashlight_cells(guard, facing)
+
+
 def new_game():
     loot = random.sample(LOOT_SPAWNS, 3)
     return {
         "id": str(uuid.uuid4()), "thief": START, "guard": GUARD_START,
         "loot": loot, "collected": [], "exit": EXIT, "turn": 0,
-        "alert": False, "guard_mode": "PATROL", "patrol_visits": {GUARD_START: 1}, "patrol_target": None,
+        "alert": False, "guard_mode": "PATROL", "guard_facing": (-1, 0),
+        "patrol_visits": {GUARD_START: 1}, "patrol_target": None,
         "ended": False, "won": False, "last_ai": None,
         "metrics": {"evaluated_nodes": 0, "pruned_branches": 0, "pruned_nodes": 0},
     }
@@ -67,6 +98,8 @@ def public_state(g):
         "collected": len(g["collected"]), "loot_total": 3,
         "exit": list(g["exit"]), "walls": [list(p) for p in sorted(WALLS)],
         "turn": g["turn"], "alert": g["alert"], "guard_mode": g["guard_mode"],
+        "guard_facing": list(g.get("guard_facing", (-1, 0))),
+        "flashlight_cells": [list(p) for p in flashlight_cells(g["guard"], g.get("guard_facing", (-1, 0)))],
         "ended": g["ended"], "won": g["won"], "last_ai": g["last_ai"],
         "metrics": g["metrics"],
     }
@@ -160,7 +193,7 @@ def patrol_guard(g):
 
 
 def guard_turn(g):
-    if line_of_sight(g["thief"], g["guard"]):
+    if flashlight_detects(g["thief"], g["guard"], g.get("guard_facing", (-1, 0))):
         g["alert"] = True
     if g["alert"]:
         g["guard_mode"] = "CHASE"
@@ -173,10 +206,18 @@ def guard_turn(g):
             move = min(options, key=lambda p: distance(p, g["thief"])) if options else g["guard"]
         g["metrics"] = metrics
         g["last_ai"] = {"mode": "CHASE", "decision": "Minimax interception", **metrics}
+        old_guard = g["guard"]
         g["guard"] = move
+        delta = (move[0] - old_guard[0], move[1] - old_guard[1])
+        if delta != (0, 0):
+            g["guard_facing"] = delta
     else:
         g["guard_mode"] = "PATROL"
+        old_guard = g["guard"]
         g["guard"] = patrol_guard(g)
+        delta = (g["guard"][0] - old_guard[0], g["guard"][1] - old_guard[1])
+        if delta != (0, 0):
+            g["guard_facing"] = delta
         g["last_ai"] = {"mode": "PATROL", "decision": "Dynamic facility sweep", "evaluated_nodes": 0, "pruned_branches": 0, "pruned_nodes": 0}
 
 
@@ -228,7 +269,7 @@ def api_move():
             g["ended"] = True
             g["won"] = False
             event = "Caught! The guard intercepted you."
-        elif line_of_sight(g["thief"], g["guard"]):
+        elif flashlight_detects(g["thief"], g["guard"], g.get("guard_facing", (-1, 0))):
             g["alert"] = True
             g["guard_mode"] = "CHASE"
             event = "Security spotted you! The guard is now hunting you."
