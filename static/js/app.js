@@ -38,23 +38,35 @@ function makeTextures(s) {
     g.fillStyle(0x101719,1);g.fillCircle(10,11,2);g.fillCircle(54,11,2);g.fillCircle(10,53,2);g.fillCircle(54,53,2);
   });
   texture(s,'player',(g)=>{
-    g.fillStyle(0x000000,.3);g.fillEllipse(32,53,37,13);
-    g.fillStyle(0x151d22,1);g.fillRoundedRect(17,35,12,19,5);g.fillRoundedRect(36,35,12,19,5);
-    g.fillStyle(0x263c48,1);g.fillRoundedRect(12,19,40,28,10);
-    g.fillStyle(0x5bb9b0,1);g.fillRoundedRect(20,5,24,25,10);
-    g.fillStyle(0x172329,1);g.fillRoundedRect(18,13,28,16,7);
-    g.fillStyle(0xe4c5a0,1);g.fillCircle(32,20,8);
-    g.fillStyle(0x172329,1);g.fillRoundedRect(20,18,24,9,4);
-    g.fillStyle(0x7be0cb,1);g.fillCircle(42,34,3);
+    // Goofy burglar: oversized beanie, eye mask, striped shirt and getaway bag.
+    g.fillStyle(0x000000,.32);g.fillEllipse(32,55,45,14);
+    g.fillStyle(0x69482f,1);g.fillRoundedRect(40,25,17,25,6);g.lineStyle(2,0x9b754e,1);g.strokeRoundedRect(40,25,17,25,6);
+    g.fillStyle(0x26313a,1);g.fillRoundedRect(15,34,13,20,5);g.fillRoundedRect(36,34,13,20,5);
+    g.fillStyle(0xe8dfcf,1);g.fillRoundedRect(10,23,44,28,12);
+    g.fillStyle(0x9c2638,1);for(let y=27;y<49;y+=8)g.fillRect(13,y,38,4);
+    g.fillStyle(0xe2b58e,1);g.fillCircle(32,19,15);
+    g.fillStyle(0x171d24,1);g.fillRoundedRect(15,3,34,15,8);g.fillEllipse(32,7,38,13);
+    g.fillStyle(0x171d24,1);g.fillRoundedRect(16,17,32,9,4);
+    g.fillStyle(0xffffff,1);g.fillCircle(25,21,3);g.fillCircle(39,21,3);
+    g.fillStyle(0x20252b,1);g.fillCircle(26,21,1.5);g.fillCircle(38,21,1.5);
+    g.fillStyle(0x171d24,1);g.fillRoundedRect(23,29,18,4,2);
+    g.fillStyle(0xe7c19a,1);g.fillCircle(9,37,6);g.fillCircle(55,37,6);
   });
   texture(s,'guard',(g)=>{
-    g.fillStyle(0x000000,.35);g.fillEllipse(32,53,39,13);
-    g.fillStyle(0x20232a,1);g.fillRoundedRect(16,36,13,18,5);g.fillRoundedRect(36,36,13,18,5);
-    g.fillStyle(0x7e3038,1);g.fillRoundedRect(11,19,42,29,9);
-    g.fillStyle(0x30343c,1);g.fillRoundedRect(18,5,28,27,9);
-    g.fillStyle(0xd1a987,1);g.fillCircle(32,21,8);
-    g.fillStyle(0x20232a,1);g.fillRoundedRect(17,16,30,9,4);
-    g.fillStyle(0xff6664,1);g.fillCircle(32,34,3);
+    // Chunky cartoon patrol cop with a round belly, cap and oversized moustache.
+    g.fillStyle(0x000000,.35);g.fillEllipse(32,56,49,14);
+    g.fillStyle(0x20232a,1);g.fillRoundedRect(15,39,14,16,6);g.fillRoundedRect(35,39,14,16,6);
+    g.fillStyle(0x244f83,1);g.fillRoundedRect(8,20,48,34,16);
+    g.fillStyle(0x3676b4,1);g.fillEllipse(32,37,49,34);
+    g.fillStyle(0x1b3b62,1);g.fillRect(10,38,44,6);
+    g.fillStyle(0xf0c54f,1);g.fillRoundedRect(27,37,10,8,2);
+    g.fillStyle(0xe4b58f,1);g.fillCircle(32,20,16);
+    g.fillStyle(0x1b2d43,1);g.fillRoundedRect(14,4,36,13,7);g.fillEllipse(32,7,39,12);
+    g.fillStyle(0x173454,1);g.fillRoundedRect(12,12,40,5,3);
+    g.fillStyle(0x26303a,1);g.fillEllipse(25,25,12,7);g.fillEllipse(39,25,12,7);
+    g.fillStyle(0x20242b,1);g.fillEllipse(32,28,22,9);
+    g.fillStyle(0xffd35c,1);g.fillStar(44,36,5,2,5,0xffd35c);
+    g.fillStyle(0xe4b58f,1);g.fillCircle(6,34,7);g.fillCircle(58,34,7);
   });
   texture(s,'loot',(g)=>{
     g.fillStyle(0x000000,.35);g.fillEllipse(32,52,40,12);
@@ -89,8 +101,9 @@ class HeistScene extends Phaser.Scene {
       if(wallSet.has(key(r,c))) this.add.image(p.x,p.y,'wall').setDisplaySize(CELL-2,CELL-2).setDepth(4);
     }
     this.add.rectangle(BOARD/2,BOARD/2,BOARD-8,BOARD-8).setStrokeStyle(3,0x090e10);
-    this.units.player=this.add.image(0,0,'player').setDisplaySize(57,57).setDepth(10);
-    this.units.guard=this.add.image(0,0,'guard').setDisplaySize(57,57).setDepth(9);
+    this.guardBeam=this.add.graphics().setDepth(2);
+    this.units.player=this.add.image(0,0,'player').setDisplaySize(66,66).setDepth(10);
+    this.units.guard=this.add.image(0,0,'guard').setDisplaySize(70,70).setDepth(9);
     this.units.exit=this.add.image(0,0,'exit').setDisplaySize(60,60).setDepth(3);
     this.units.loot=[];
     this.flash=this.add.circle(0,0,34,0x66d6c2,.13).setDepth(2);
@@ -101,10 +114,30 @@ class HeistScene extends Phaser.Scene {
       const c=Math.floor((pointer.x-PAD)/CELL),r=Math.floor((pointer.y-PAD)/CELL);
       if(r>=0&&r<SIZE&&c>=0&&c<SIZE) attemptMove(r,c);
     });
-    this.tweens.add({targets:this.units.player,scale:1.04,duration:900,yoyo:true,repeat:-1,ease:'Sine.easeInOut'});
+    this.tweens.add({targets:this.units.player,scale:1.07,duration:520,yoyo:true,repeat:-1,ease:'Sine.easeInOut'});
+    this.tweens.add({targets:this.units.guard,scale:1.035,duration:760,yoyo:true,repeat:-1,ease:'Sine.easeInOut'});
     this.tweens.add({targets:this.flash,alpha:.05,scale:.8,duration:1100,yoyo:true,repeat:-1});
     this.tweens.add({targets:this.guardFlash,alpha:.04,scale:.8,duration:1000,yoyo:true,repeat:-1});
     this.input.keyboard.on('keydown',e=>handleKey(e));
+  }
+  drawFlashlight(next,gp){
+    this.guardBeam.clear();
+    if(!next.flashlight_cells||!next.guard_facing)return;
+    // A soft triangular flashlight cone; wall sprites sit above it and visibly occlude it.
+    const angle=Math.atan2(next.guard_facing[1],-next.guard_facing[0]);
+    this.guardBeam.setPosition(gp.x,gp.y).setRotation(angle);
+    this.guardBeam.fillStyle(0xffe49a,.18);
+    this.guardBeam.fillPoints([
+      new Phaser.Geom.Point(0,-18),
+      new Phaser.Geom.Point(-35,-CELL*3),
+      new Phaser.Geom.Point(35,-CELL*3)
+    ],true);
+    // Light only the tiles the backend confirms are visible around walls.
+    this.guardBeam.fillStyle(0xffe49a,.09);
+    next.flashlight_cells.forEach(([r,c])=>{
+      const p=point([r,c]);
+      this.guardBeam.fillRoundedRect(p.x-CELL*.31,p.y-CELL*.31,CELL*.62,CELL*.62,8);
+    });
   }
   drawCellOverlay(p,color,alpha){
     const ring=this.add.circle(p.x,p.y,30,color,alpha).setDepth(1);
@@ -121,6 +154,8 @@ class HeistScene extends Phaser.Scene {
       this.drawCellOverlay(pp,0x6ad5c3,.22);
     }
     this.flash.setPosition(pp.x,pp.y);this.guardFlash.setPosition(gp.x,gp.y);
+    this.drawFlashlight(next,gp);
+    this.units.guard.setRotation(next.guard_facing?Math.atan2(next.guard_facing[1],-next.guard_facing[0]):0);
     this.units.loot.forEach(x=>x.destroy());this.units.loot=[];
     next.loot.forEach(([r,c])=>{const p=point([r,c]);const glow=this.add.circle(p.x,p.y,27,0xe9b95e,.1).setDepth(2);const sprite=this.add.image(p.x,p.y,'loot').setDisplaySize(55,55).setDepth(5);this.units.loot.push(glow,sprite);});
     this.children.bringToTop(this.units.player);this.children.bringToTop(this.units.guard);
@@ -139,7 +174,7 @@ function updateHud(){
   $('#objectiveText').textContent=state.collected===3?'All valuables secured — reach the marked exit':'Secure '+(3-state.collected)+' remaining valuables';
   const chasing=state.guard_mode==='CHASE';
   $('#guardMode').textContent=chasing?'ACTIVE PURSUIT':'PATROL ROUTINE';
-  $('#guardText').textContent=chasing?'Target acquired. Tactical interception engaged.':'Guard is following a fixed patrol route.';
+  $('#guardText').textContent=chasing?'Target acquired. Tactical interception engaged.':'Guard is sweeping the area with a flashlight.';
   $('#guardAvatar').textContent=chasing?'!':'◉';
   $('#guardAvatar').classList.toggle('danger',chasing);
   $('#aiMode').textContent=chasing?'CHASE':'PATROL';
