@@ -1,7 +1,7 @@
 const $ = (s) => document.querySelector(s);
 let state = null, busy = false, game = null, soundOn = false;
 let scene, camera, renderer, clock, player, guard, lootMeshes = [], exitMesh, floorGroup, wallGroup;
-let playerRig, guardRig, playerParts = [], guardParts = [], cameraAngle = Math.PI * 0.25, cameraRadius = 13;
+let playerRig, guardRig, guardBeam, playerParts = [], guardParts = [], cameraAngle = Math.PI * 0.25, cameraRadius = 13;
 const SIZE = 7, TILE = 1.65, HALF = (SIZE - 1) * TILE / 2;
 const key = (r,c) => r + ',' + c;
 const world = ([r,c]) => new THREE.Vector3((c - 3) * TILE, 0, (r - 3) * TILE);
@@ -33,30 +33,46 @@ function cylinder(parent,x,y,z,rt,rb,h,material,segments=16) {
   mesh.position.set(x,y,z);mesh.castShadow=true;parent.add(mesh);return mesh;
 }
 function createCharacter(isGuard=false) {
-  const root = new THREE.Group();
-  const coat = mat(isGuard?0x8b303c:0x246b68,.42,.12);
-  const trim = mat(isGuard?0xf26a70:0x7cf0d7,.28,.25);
-  const dark = mat(isGuard?0x252831:0x102027);
-  const skin = mat(0xd5ad8c);
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(.39,.43,.12,32),dark);
-  base.position.y=.08;base.castShadow=true;root.add(base);
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(.38,.035,8,36),trim);
-  ring.rotation.x=Math.PI/2;ring.position.y=.16;root.add(ring);
-  const body = new THREE.Mesh(new THREE.SphereGeometry(.28,20,14),coat);
-  body.scale.set(1,.48,1.2);body.position.set(0,.27,.03);body.castShadow=true;root.add(body);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(.19,20,14),skin);
-  head.position.set(0,.34,-.27);head.castShadow=true;root.add(head);
-  const hood = new THREE.Mesh(new THREE.SphereGeometry(.22,20,14),dark);
-  hood.scale.set(1,.48,1);hood.position.set(0,.29,-.29);root.add(hood);
-  const face = new THREE.Mesh(new THREE.SphereGeometry(.105,16,12),skin);
-  face.scale.set(1,.55,.75);face.position.set(0,.37,-.405);root.add(face);
-  const badge = new THREE.Mesh(new THREE.SphereGeometry(.065,12,10),trim);
-  badge.position.set(.18,.39,.08);root.add(badge);
-  const armL=new THREE.Mesh(new THREE.CapsuleGeometry(.065,.25,4,8),coat);
-  armL.rotation.z=Math.PI/2;armL.position.set(-.28,.22,.02);root.add(armL);
-  const armR=armL.clone();armR.position.x=.28;root.add(armR);
-  root.userData.anim={body,head,armL,armR};
-  return root;
+  const root=new THREE.Group(), uniform=mat(isGuard?0x2864a0:0x9b2635,.48), dark=mat(0x15191e), skin=mat(isGuard?0xe5b58f:0xd9a77e), accent=mat(isGuard?0xf0c84c:0xe9d7b2), white=mat(0xf2eadb);
+  const base=new THREE.Mesh(new THREE.CylinderGeometry(.43,.47,.13,32),dark);base.position.y=.08;root.add(base);
+  const ring=new THREE.Mesh(new THREE.TorusGeometry(.42,.035,8,36),accent);ring.rotation.x=Math.PI/2;ring.position.y=.16;root.add(ring);
+  const torso=sphere(root,0,.34,.02,isGuard?.39:.29,uniform,24);torso.scale.set(isGuard?1.34:1.02,.66,isGuard?1.22:1.12);
+  const head=sphere(root,0,.43,-.31,isGuard?.205:.19,skin,20);head.scale.set(1,.68,1.05);
+  if(isGuard){
+    const belly=sphere(root,0,.31,.10,.34,uniform,24);belly.scale.set(1.22,.7,1.15);
+    cylinder(root,0,.36,.08,.315,.315,.075,dark,24);
+    box(root,0,.39,-.02,.13,.035,.07,accent,false);
+    cylinder(root,0,.60,-.31,.235,.235,.11,mat(0x174477),24);
+    box(root,0,.57,-.49,.34,.055,.16,mat(0x142e50),false);
+    const badge=new THREE.Mesh(new THREE.CircleGeometry(.075,20),accent);badge.position.set(.19,.49,-.02);badge.rotation.x=-Math.PI/2;root.add(badge);
+    sphere(root,-.075,.44,-.49,.09,dark,12).scale.set(1,.42,.55);
+    sphere(root,.075,.44,-.49,.09,dark,12).scale.set(1,.42,.55);
+    sphere(root,-.16,.42,-.43,.045,mat(0xd77d70),12);sphere(root,.16,.42,-.43,.045,mat(0xd77d70),12);
+  } else {
+    sphere(root,0,.54,-.31,.22,dark,20).scale.set(1,.55,1.08);
+    box(root,0,.48,-.49,.34,.055,.06,dark,false);
+    sphere(root,-.065,.49,-.525,.025,white,10);sphere(root,.065,.49,-.525,.025,white,10);
+    box(root,0,.29,.32,.36,.25,.22,mat(0x65462e),true);
+    for(let i=0;i<3;i++)box(root,0,.34+i*.075,-.02,.49,.025,.025,white,false);
+    box(root,0,.64,-.31,.23,.06,.23,dark,false);
+  }
+  const armL=sphere(root,-.31,.31,.01,.105,uniform,14);armL.scale.set(.75,.72,1.5);
+  const armR=sphere(root,.31,.31,.01,.105,uniform,14);armR.scale.set(.75,.72,1.5);
+  const legL=box(root,-.14,.18,.18,.14,.22,.23,dark),legR=box(root,.14,.18,.18,.14,.22,.23,dark);
+  root.userData.anim={body:torso,head,armL,armR,legL,legR};return root;
+}
+function createFlashlight(){
+  const group=new THREE.Group(),shape=new THREE.Shape();
+  shape.moveTo(-.16,0);shape.lineTo(-.42,-1.35);shape.quadraticCurveTo(0,-1.62,.42,-1.35);shape.lineTo(.16,0);shape.closePath();
+  const beam=new THREE.Mesh(new THREE.ShapeGeometry(shape),new THREE.MeshBasicMaterial({color:0xffe6a0,transparent:true,opacity:.24,side:THREE.DoubleSide,depthWrite:false}));
+  beam.rotation.x=-Math.PI/2;beam.position.set(0,.035,-.42);group.add(beam);
+  const glow=new THREE.Mesh(new THREE.CircleGeometry(.19,24),new THREE.MeshBasicMaterial({color:0xffe6a0,transparent:true,opacity:.4}));
+  glow.rotation.x=-Math.PI/2;glow.position.set(0,.04,-.38);group.add(glow);
+  const lamp=new THREE.PointLight(0xffd987,.65,4);lamp.position.set(0,.25,-.4);group.add(lamp);return group;
+}
+function updateFlashlight(next){
+  if(!guardBeam||!next)return;const facing=next.guard_facing||[-1,0];
+  guard.rotation.y=Math.atan2(-facing[1],-facing[0]);guardBeam.position.copy(guard.position);guardBeam.rotation.y=guard.rotation.y;
 }
 function addGlow(position,color,radius) {
   const light=new THREE.PointLight(color,1.2,5);light.position.copy(position);light.position.y=1.1;scene.add(light);
@@ -147,10 +163,10 @@ function init3D(){
   scene.add(new THREE.HemisphereLight(0x9cb8c4,0x18201e,1.45));
   const keyLight=new THREE.DirectionalLight(0xffdfb2,2.5);keyLight.position.set(-5,12,7);keyLight.castShadow=true;keyLight.shadow.mapSize.set(1024,1024);keyLight.shadow.camera.left=-9;keyLight.shadow.camera.right=9;keyLight.shadow.camera.top=9;keyLight.shadow.camera.bottom=-9;scene.add(keyLight);
   makeFloor(state.walls);
-  player=createCharacter(false);guard=createCharacter(true);scene.add(player,guard);
+  player=createCharacter(false);guard=createCharacter(true);guardBeam=createFlashlight();scene.add(player,guard,guardBeam);
   playerRig=player.userData.anim;guardRig=guard.userData.anim;
   exitMesh=makeExit(state.exit);makeLoot(state.loot);
-  const p=world(state.thief),g=world(state.guard);player.position.set(p.x,0,p.z);guard.position.set(g.x,0,g.z);
+  const p=world(state.thief),g=world(state.guard);player.position.set(p.x,0,p.z);guard.position.set(g.x,0,g.z);updateFlashlight(state);
   addGlow(p,0x65d9c1,.22);addGlow(g,0xef6868,.22);
   let dragging=false,lastX=0;
   renderer.domElement.addEventListener('pointerdown',e=>{dragging=true;lastX=e.clientX;renderer.domElement.setPointerCapture(e.pointerId);});
@@ -182,15 +198,17 @@ function animate3D(){
     character.rotation.y=moving?Math.sin(t*7)*.08:0;
     character.userData.anim.body.position.y=.27+Math.abs(swing)*.35;
     character.userData.anim.armL.rotation.z=swing*.25;
-    character.userData.anim.armR.rotation.z=-swing*.25;
+    character.userData.anim.armR.rotation.z=-swing*.25;character.userData.anim.legL.rotation.x=swing*.45;character.userData.anim.legR.rotation.x=-swing*.45;character.position.y=moving?Math.abs(Math.sin(t*13))*.08:Math.sin(t*2+i)*.018;
   });
   lootMeshes.forEach(o=>{o.position.y=o.userData.baseY+Math.sin(t*2.2+o.userData.phase)*.09;o.rotation.y+=.008;});
   if(exitMesh)exitMesh.userData.portal.material.opacity=.28+Math.sin(t*2.4)*.12;
+  if(guardBeam&&state){guardBeam.position.copy(guard.position);guardBeam.rotation.y=guard.rotation.y;guardBeam.children[0].material.opacity=.20+Math.sin(t*3)*.035;}
   updateCamera();renderer.render(scene,camera);
 }
 function sync3D(next,instant=false){
   if(!scene)return;
   setCharacterPosition(player,next.thief,instant);setCharacterPosition(guard,next.guard,instant);
+  updateFlashlight(next);
   makeLoot(next.loot);
 }
 function handleKey(e){
@@ -206,7 +224,7 @@ function updateHud(){
   $('#objectiveText').textContent=state.collected===3?'All valuables secured — reach the marked exit':'Secure '+(3-state.collected)+' remaining valuables';
   const chasing=state.guard_mode==='CHASE';
   $('#guardMode').textContent=chasing?'ACTIVE PURSUIT':'PATROL ROUTINE';
-  $('#guardText').textContent=chasing?'Target acquired. Tactical interception engaged.':'Guard is sweeping the facility.';
+  $('#guardText').textContent=chasing?'Target acquired. Tactical interception engaged.':'Flashlight sweeping ahead — stay out of the beam.';
   $('#guardAvatar').textContent=chasing?'!':'◉';$('#guardAvatar').classList.toggle('danger',chasing);
   $('#aiMode').textContent=chasing?'CHASE':'PATROL';
   $('#alertFill').style.width=chasing?'100%':(state.alert?'55%':'18%');
