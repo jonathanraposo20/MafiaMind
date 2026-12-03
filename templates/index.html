@@ -26,7 +26,7 @@
         <p>Slip into the vault. Take what isn't yours. Outsmart the security system before it learns your route.</p>
         <div class="welcome-meta"><div><b>01</b><span>INFILTRATE</span></div><div><b>02</b><span>SECURE THE LOOT</span></div><div><b>03</b><span>GET OUT ALIVE</span></div></div>
         <button id="startBtn" class="start-btn">BEGIN THE HEIST <span>↗</span></button>
-        <div class="engine-note"><span class="engine-pip"></span> PHASER 3D RENDERER <i>·</i> MINIMAX SECURITY AI</div>
+        <div class="engine-note"><span class="engine-pip"></span> THREE.JS 3D ENGINE <i>·</i> MINIMAX SECURITY AI</div>
       </div>
       <div class="welcome-art" aria-hidden="true"><div class="art-grid"></div><div class="art-light"></div><div class="art-vault"><div class="vault-wheel"></div><div class="vault-label">VAULT<br>07</div></div><div class="art-figure"><span></span></div><div class="art-stamp">NO<br>WITNESSES</div><div class="art-coordinate">N 40° 42' 51.2"<br>W 74° 00' 21.4"</div></div>
     </section>
@@ -41,7 +41,7 @@
           <div class="event-feed"><span class="feed-icon">›</span><span id="eventLog">You're in. Keep your head down.</span></div>
         </section>
         <aside class="intel-panel">
-          <div class="panel-card security-card"><div class="panel-title">SECURITY NETWORK <span class="signal">● LIVE</span></div><div class="security-state"><div class="guard-avatar" id="guardAvatar">!</div><div><b id="guardMode">PATROL ROUTINE</b><small id="guardText">Guard is following a fixed route.</small></div></div><div class="alert-meter"><span id="alertFill"></span></div><div class="alert-caption"><span>THREAT LEVEL</span><b id="alertLabel">LOW</b></div></div>
+          <div class="panel-card security-card"><div class="panel-title">SECURITY NETWORK <span class="signal">● LIVE</span></div><div class="security-state"><div class="guard-avatar" id="guardAvatar">!</div><div><b id="guardMode">PATROL ROUTINE</b><small id="guardText">Guard is sweeping the facility.</small></div></div><div class="alert-meter"><span id="alertFill"></span></div><div class="alert-caption"><span>THREAT LEVEL</span><b id="alertLabel">LOW</b></div></div>
           <div class="panel-card ai-card"><div class="panel-title">TACTICAL AI <span class="ai-chip" id="aiMode">PATROL</span></div><div class="ai-name">MINIMAX <span>+</span> ALPHA-BETA</div><p class="ai-description">Adversarial search evaluates your possible routes and chooses an interception move.</p><div class="ai-metrics"><div><span>NODES EVALUATED</span><b id="nodes">0</b></div><div><span>BRANCHES PRUNED</span><b id="pruned">0</b></div><div><span>NODES SKIPPED</span><b id="skipped">0</b></div></div></div>
           <div class="panel-card controls-card"><div class="panel-title">FIELD CONTROLS</div><div class="key-row"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>MOVE ONE TILE</span></div><div class="key-row"><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd><span>OR USE ARROWS</span></div><button id="restartBtn" class="restart-btn">ABORT & RESTART <span>↻</span></button></div>
           <div class="disclaimer">EVERY MOVE GIVES SECURITY A CHANCE TO RESPOND.</div>
@@ -52,7 +52,7 @@
     <section id="results" class="results-screen hidden"><div class="result-mark" id="resultMark">✓</div><div class="kicker">OPERATION REPORT / FINAL STATUS</div><h1 id="resultTitle">CLEAN GETAWAY</h1><p id="resultText"></p><div class="result-stats"><div><span>TURNS SURVIVED</span><b id="finalTurns">0</b></div><div><span>VALUABLES SECURED</span><b id="finalLoot">0 / 3</b></div><div><span>FINAL SECURITY STATE</span><b id="finalMode">—</b></div></div><button id="againBtn" class="start-btn">RUN IT BACK <span>↻</span></button></section>
     <footer class="site-footer"><span>MM / 01.26</span><span>THE HOUSE ALWAYS WINS. UNLESS YOU DON'T GET CAUGHT.</span><span>BUILT FOR THE BOLD</span></footer>
   </main>
-  <script src="https://cdn.jsdelivr.net/npm/phaser@3.90.0/dist/phaser.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
   <script src="{{ url_for('static', filename='js/app.js') }}"></script>
 </body>
 </html>
