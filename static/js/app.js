@@ -81,10 +81,12 @@ class HeistScene extends Phaser.Scene {
     makeTextures(this);
     this.cameras.main.setBackgroundColor('#11191b');
     this.add.rectangle(BOARD/2,BOARD/2,BOARD,BOARD,0x0b1114).setStrokeStyle(2,0x42504e);
+    const wallSet=new Set(state.walls.map(([r,c])=>key(r,c)));
     for(let r=0;r<SIZE;r++) for(let c=0;c<SIZE;c++){
       const p=point([r,c]); const floor=this.add.image(p.x,p.y,'floor').setDisplaySize(CELL-2,CELL-2);
       floor.setAlpha(.95);
       this.add.rectangle(p.x,p.y,CELL-2,CELL-2).setStrokeStyle(1,0x394545,.35);
+      if(wallSet.has(key(r,c))) this.add.image(p.x,p.y,'wall').setDisplaySize(CELL-2,CELL-2).setDepth(4);
     }
     this.add.rectangle(BOARD/2,BOARD/2,BOARD-8,BOARD-8).setStrokeStyle(3,0x090e10);
     this.units.player=this.add.image(0,0,'player').setDisplaySize(57,57).setDepth(10);
@@ -186,4 +188,3 @@ $('#startBtn').addEventListener('click',start);
 $('#againBtn').addEventListener('click',start);
 $('#restartBtn').addEventListener('click',start);
 $('#soundBtn').addEventListener('click',()=>{soundOn=!soundOn;$('#soundBtn').classList.toggle('selected',soundOn);showToast(soundOn?'Sound cues enabled soon':'Sound cues off');});
-window.addEventListener('keydown',e=>{if(e.target===document.body)handleKey(e);});
