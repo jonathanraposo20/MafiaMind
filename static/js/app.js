@@ -65,7 +65,7 @@ function makeTextures(s) {
     g.fillStyle(0x173454,1);g.fillRoundedRect(12,12,40,5,3);
     g.fillStyle(0x26303a,1);g.fillEllipse(25,25,12,7);g.fillEllipse(39,25,12,7);
     g.fillStyle(0x20242b,1);g.fillEllipse(32,28,22,9);
-    g.fillStyle(0xffd35c,1);g.fillStar(44,36,5,2,5,0xffd35c);
+    g.fillStyle(0xffd35c,1);g.fillCircle(44,36,5);g.fillStyle(0x244f83,1);g.fillRect(42,33,4,6);g.fillRect(41,34,6,4);
     g.fillStyle(0xe4b58f,1);g.fillCircle(6,34,7);g.fillCircle(58,34,7);
   });
   texture(s,'loot',(g)=>{
